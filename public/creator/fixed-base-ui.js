@@ -34,16 +34,38 @@ root.ABCFixedBaseView={create(ctx){
  function button(label,handler,disabled=false){const b=el('button',label);b.type='button';b.disabled=disabled;b.onclick=async()=>{try{await handler();}catch(e){note('停止：'+e.message);}};return b;}
  function setSupplement(k,value){const r=records().find(r=>key(r)===k);if(readonly||!r||closed(r)||loadError||loadingLedger)throw Error('締切後または閲覧専用の入力は変更できません');supplements={...supplements,[k]:value};op++;}
  async function fetchOne(k){const d=ctx.getDay(),r=records().find(r=>key(r)===k);if(!r||readonly||closed(r))throw Error('締切前の取得済みレースを選択してください');
-  const token=op,date=dayDate,code=Object.entries(root.ABC_PDF_PROFILE.supported()).find(([,name])=>name===r.venue)?.[0];
+  const token=readSerial,date=dayDate,code=Object.entries(root.ABC_PDF_PROFILE.supported()).find(([,name])=>name===r.venue)?.[0];
   let p=supplements[k]?.official;
   if(!p){const res=await fetch('/api/sns-entry?date='+encodeURIComponent(date)+'&venue='+code+'&race='+r.race_number,{cache:'no-store'});p=await res.json();if(!res.ok)throw Error(p.error||'公式出走表を取得できません');}
-  if(token!==op||date!==dayDate)throw Error('取得中に入力が変わりました。再取得してください');M.validateProfile(d,r,p);
+  if(token!==readSerial||date!==dayDate||ctx.getDay()!==d)throw Error('取得中に入力が変わりました。再取得してください');M.validateProfile(d,r,p);
   const previous=supplements[k]||{},course=previous.course||M.officialPeriodCourse(d,r);
   setSupplement(k,{...previous,official:p,...(course?{course}:{})});
  }
  async function fetchSelected(){if(busy)throw Error('取得中です');busy=true;render();try{await fetchOne(selected);}finally{busy=false;render();}}
- async function fetchAll(){if(busy)throw Error('取得中です');const wanted=records().filter(r=>!closed(r)&&(!supplements[key(r)]?.official||!supplements[key(r)]?.course)).map(key);busy=true;render();let good=0;const errors=[];const date=dayDate;
-  try{for(const k of wanted){if(date!==dayDate||readonly)break;try{await fetchOne(k);good++;}catch(e){errors.push(k+'：'+e.message);}note('公式出走表を取得中 '+(good+errors.length)+' / '+wanted.length);}}finally{busy=false;render();note('取得 '+good+'R'+(errors.length?'／未取得 '+errors.join('／'):''));}}
+ async function fetchAll(){
+  if(busy)throw Error('取得中です');
+  const wanted=records().filter(r=>!closed(r)&&(!supplements[key(r)]?.official||!supplements[key(r)]?.course)).map(key);
+  const token=readSerial,day=ctx.getDay(),active=()=>token===readSerial&&day===ctx.getDay()&&!readonly;
+  let next=0,success=0,done=0;
+  const errors=[];
+  busy=true;render();
+  note(`公式出走表を取得中 0 / ${wanted.length}`);
+  async function worker(){
+   while(active()&&next<wanted.length){
+    const raceKey=wanted[next++];
+    try{await fetchOne(raceKey);success++;}catch(error){errors.push(raceKey+'：'+error.message);}
+    if(!active())return;
+    done++;
+    if(done===1||done%12===0)render();
+    note(`公式出走表を取得中 ${done} / ${wanted.length}`+(errors.length?` ／ 未取得 ${errors.length}R`:''));
+   }
+  }
+  try{await Promise.all(Array.from({length:Math.min(6,wanted.length)},worker));}
+  finally{
+   busy=false;render();
+   if(active())note('判定データ取得 '+success+'R'+(errors.length?' ／ 未取得 '+errors.join('／'):''));
+  }
+ }
  function render(){
   const day=ctx.getDay();if(!day||ctx.getShownRecord()||day.date<'2026-11-12'){panel.hidden=true;return;}panel.hidden=false;
   if(dayDate!==day.date){dayDate=day.date;op++;supplements={};prior=null;a8Conditions=0;loadError='';loadingLedger=true;const serial=++readSerial;
@@ -62,7 +84,7 @@ root.ABCFixedBaseView={create(ctx){
     const option=el('option',text);option.value=String(value);select.append(option);
    }
    select.value=String(conditions);select.disabled=!!prior||busy||readonly||loadingLedger||!!loadError;
-   select.onchange=()=>{a8Conditions=Number(select.value);op++;render();$('fixed-a8-conditions')?.focus();};
+   select.onchange=()=>{a8Conditions=Number(select.value);op++;render();};
    label.append(select);panel.append(label);
   }
   const actions=el('div');actions.className='secondary-actions';actions.append(button('全レースの判定データを自動取得',fetchAll,busy||readonly||loadingLedger||!!loadError),button('固定ベースの入力・買い目を保存',save,busy||readonly||loadingLedger||!!loadError||requiresChoice));panel.append(actions);

@@ -26,7 +26,9 @@ const profiles=races.map((race,index)=>({schema:1,date,venue:'17',race:race.race
   retrievedAt:new Date(now).toISOString(),source:'https://www.boatrace.jp/owpc/pc/race/racelist?rno='+race.race_number+'&jcd=17&hd=20261126',
   boats:(index?[60,36,52,12,44,20]:[20.01,60,54,50,40,30]).map((nationalTwo,i)=>({lane:i+1,
     registration:registration[i],name:'選手'+i,grade:'B1',nationalTwo:String(nationalTwo),nationalWin:'5.00',averageST:'0.18'}))}));
-let fetched=0;
+let fetched=0,inFlight=0,peak=0;
+let finishSecond;
+const secondRace=new Promise(resolve=>{finishSecond=resolve;});
 let stored=[];
 function request(result){
   const query={result};
@@ -46,6 +48,10 @@ const env={URL,Date:class extends Date { static now(){return now;} },
     assert.equal(url.searchParams.get('date'),date);
     assert.equal(url.searchParams.get('venue'),'17');
     fetched++;
+    peak=Math.max(peak,++inFlight);
+    if(url.searchParams.get('race')==='2')await secondRace;
+    else await new Promise(resolve=>setImmediate(resolve));
+    inFlight--;
     return {ok:true,json:async()=>profiles[Number(url.searchParams.get('race'))-1]};
   }
 };
@@ -68,8 +74,14 @@ const selectCondition=value=>{
 const group=name=>find(panel,node=>node.dataset.fixedGroup===name);
 const textOf=node=>node.textContent+' '+node.children.map(textOf).join(' ');
 selectCondition(2);
-await find(panel,node=>node.textContent==='全レースの判定データを自動取得').onclick();
+const load=find(panel,node=>node.textContent==='全レースの判定データを自動取得').onclick();
+await new Promise(resolve=>setImmediate(resolve));
+assert.match(textOf(group('A')),/宮島1R.*8点/);
+assert.match(env.document.getElementById('fixed-status').textContent,/取得中 1 \/ 2/);
+finishSecond();
+await load;
 assert.equal(fetched,2);
+assert.equal(peak,2);
 assert.match(textOf(group('A')),/宮島1R.*8点/);
 assert.match(textOf(group('B')),/宮島2R.*6点/);
 selectCondition(3);
