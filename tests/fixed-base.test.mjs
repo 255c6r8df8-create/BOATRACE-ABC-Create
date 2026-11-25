@@ -45,3 +45,21 @@ const noBone=F.evaluateLegacyKs(make('123456',{3:'B2'}),{raceNumber:1}).find(x=>
 console.log('K採用9パターンを個別検証（削除済みA級5人を復活させず）。13型の③④骨格も検証OK');
 assert.equal(F.evaluateB(make('124536')).points,9);assert.equal(F.evaluateKs(make('124536'),{raceNumber:1}).length,0);
 console.log('現行Bに旧上位4艇入口を追加しないことを検証OK');
+
+const a8Input=make('234561').map((boat,i)=>({...boat,rate:[20,40,50,60,55,70][i],
+  officialAbility:[40,52,54,56,58,60][i],averageST:'0.18'}));
+const a8=F.evaluateA8(a8Input,{conditions:3});
+assert.deepEqual(native(a8.candidates.map(row=>row.forms[0])),['23-123-1234','23-123-1235','23-123-1236','24-124-1245','34-134-1345']);
+assert.ok(a8.candidates.every(row=>row.points===8&&new Set(row.tickets).size===8));
+const switchedA8=F.evaluateA8(a8Input,{conditions:3,switchPatterns:['1234','1235','1245']});
+assert.deepEqual(native(switchedA8.candidates.map(row=>row.forms[0])),['23-234-1234','23-235-1235','23-123-1236','24-245-1245','34-134-1345']);
+assert.throws(()=>F.evaluateA8(a8Input,{conditions:3,switchPatterns:['1236']}));
+assert.throws(()=>F.evaluateA8(a8Input));
+a8Input[0].rate='20.01';
+assert.equal(F.evaluateA8(a8Input,{conditions:3}).candidates.length,0);
+assert.equal(F.evaluateA8(a8Input,{conditions:2}).candidates.length,5);
+a8Input[0].averageST='0.19';
+assert.equal(F.evaluateA8(a8Input,{conditions:2}).candidates.length,0);
+a8Input[0].averageST='0.18';
+a8Input[0].officialAbility=null;
+assert.deepEqual(native(F.evaluateA8(a8Input,{conditions:2}).unknown),['1234','1235','1236','1245','1345']);

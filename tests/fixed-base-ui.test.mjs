@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+class Element {
+  constructor(tag) { this.tag=tag; this.children=[]; this.dataset={}; this.textContent=''; }
+  append(...children) { this.children.push(...children); }
+  before(node) { panel=node; }
+  replaceChildren() { this.children=[]; }
+  setAttribute() {}
+  focus() {}
+}
+function find(node,predicate) {
+  if(predicate(node))return node;
+  for(const child of node.children){const match=find(child,predicate);if(match)return match;}
+}
+let panel;
+const elements={'list-host':new Element('div'),intake:new Element('div')};
+const date='2026-11-26';
+const now=Date.parse(date+'T08:00:00+09:00');
+const races=[1,2].map(race_number=>({venue:'宮島',race_number,deadline:'12:30',race_date:date}));
+const registration=['3072','2878','3024','3054','3081','2538'];
+const day={date,input:{race_date:date,races},members:Object.fromEntries(races.map(r=>['宮島|'+r.race_number,
+  registration.map(registration_number=>({registration_number}))]))};
+const profiles=races.map((race,index)=>({schema:1,date,venue:'17',race:race.race_number,
+  retrievedAt:new Date(now).toISOString(),source:'https://www.boatrace.jp/owpc/pc/race/racelist?rno='+race.race_number+'&jcd=17&hd=20261126',
+  boats:(index?[60,36,52,12,44,20]:[20.01,60,54,50,40,30]).map((nationalTwo,i)=>({lane:i+1,
+    registration:registration[i],name:'選手'+i,grade:'B1',nationalTwo:String(nationalTwo),nationalWin:'5.00',averageST:'0.18'}))}));
+let fetched=0;
+let stored=[];
+function request(result){
+  const query={result};
+  queueMicrotask(()=>query.onsuccess());
+  return query;
+}
+const index={getAll:()=>request([...stored])};
+const database={close(){},transaction:()=>({objectStore:()=>({index:()=>index})})};
+const env={URL,Date:class extends Date { static now(){return now;} },
+  document:{createElement:tag=>new Element(tag),querySelector:()=>null,
+    getElementById:id=>elements[id]||(panel&&find(panel,node=>node.id===id))},
+  ABCFixedBaseHost:{},ABC_PDF_PROFILE:{supported:()=>({'17':'宮島'})},
+  indexedDB:{open:()=>request(database)},
+  fetch:async path=>{
+    const url=new URL(path,'https://example.org');
+    assert.equal(url.pathname,'/api/sns-entry');
+    assert.equal(url.searchParams.get('date'),date);
+    assert.equal(url.searchParams.get('venue'),'17');
+    fetched++;
+    return {ok:true,json:async()=>profiles[Number(url.searchParams.get('race'))-1]};
+  }
+};
+vm.createContext(env);
+const html=readFileSync('public/creator/index.html','utf8');
+const scripts=[...html.matchAll(/<script src="([^"?]+)(?:\?[^" ]*)?" defer><\/script>/g)].map(match=>match[1]);
+const flow=scripts.filter(path=>['vendor/candidate-engine.js','fixed-base.js','fixed-base-b6.js','fixed-base-model.js','fixed-base-ui.js'].includes(path));
+assert.deepEqual(flow,['vendor/candidate-engine.js','fixed-base.js','fixed-base-b6.js','fixed-base-model.js','fixed-base-ui.js']);
+for(const file of flow)vm.runInContext(readFileSync('public/creator/'+file,'utf8'),env);
+const view=env.ABCFixedBaseView.create({getDay:()=>day,getShownRecord:()=>null});
+view.render();
+await new Promise(resolve=>setImmediate(resolve));
+const selectCondition=value=>{
+  const select=env.document.getElementById('fixed-a8-conditions');
+  assert.equal(select.disabled,false);
+  select.value=String(value);
+  select.onchange();
+};
+const group=name=>find(panel,node=>node.dataset.fixedGroup===name);
+const textOf=node=>node.textContent+' '+node.children.map(textOf).join(' ');
+selectCondition(2);
+await find(panel,node=>node.textContent==='全レースの判定データを自動取得').onclick();
+assert.equal(fetched,2);
+assert.match(textOf(group('A')),/宮島1R.*8点/);
+assert.match(textOf(group('B')),/宮島2R.*6点/);
+selectCondition(3);
+assert.match(textOf(group('A')),/A一覧\s+0R/);
+assert.match(textOf(group('B')),/宮島2R.*6点/);
+assert.equal(fetched,2,'Switching A conditions uses the original pre-race data');
+selectCondition(2);
+assert.match(textOf(group('A')),/宮島1R.*8点/);
+
+stored=[{date,revision:1}];
+view.reset();
+view.render();
+await new Promise(resolve=>setImmediate(resolve));
+assert.match(env.document.getElementById('fixed-status').textContent,/保存済み固定ベースを読み取れません/);
+assert.equal(find(panel,node=>node.textContent==='全レースの判定データを自動取得').disabled,true);

@@ -2,20 +2,33 @@ globalThis.ABCFixedBaseHostReady=globalThis.ABCFixedBaseHost?Promise.resolve():n
 (function(root){'use strict';
 root.ABCFixedBaseView={create(ctx){
  const F=root.ABCFixedBase,M=root.ABCFixedBaseModel,$=id=>document.getElementById(id),el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- let dayDate=null,supplements={},model=null,selected='',busy=false,prior=null,readonly=false,viewingSaved=false,loadError='',loadingLedger=false,op=0,readSerial=0;
+ let dayDate=null,supplements={},model=null,selected='',busy=false,prior=null,readonly=false,viewingSaved=false,loadError='',loadingLedger=false,op=0,readSerial=0,a8Conditions=0;
  const panel=el('section');panel.id='fixed-base-panel';panel.className='panel';panel.hidden=true;$('list-host').before(panel);
  const note=t=>{const n=$('fixed-status');if(n)n.textContent=t;};
  const records=()=>ctx.getDay()?.input.races||[],key=r=>r.venue+'|'+r.race_number,closed=r=>Date.now()>=Date.parse(dayDate+'T'+r.deadline+':00+09:00');
  const legacyIds=['review','list-host','list-caption','c-quick-panel','c-official-extract','add-normal','add-hypothesis'];
  function database(){return new Promise((resolve,reject)=>{const q=indexedDB.open('BOATRACE_FIXED_BASE_20261112',1);q.onupgradeneeded=()=>{const s=q.result.createObjectStore('records',{keyPath:'id'});s.createIndex('date','date');};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
- async function latest(date){const db=await database();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('records'),q=tx.objectStore('records').index('date').getAll(date);q.onsuccess=()=>{const rs=q.result.sort((a,b)=>a.revision-b.revision);for(const r of rs)M.verifySnapshot(r);resolve(rs.at(-1)||null);};q.onerror=()=>reject(q.error);});}finally{db.close();}}
+ async function latest(date){
+  const db=await database();
+  try{return await new Promise((resolve,reject)=>{
+   const q=db.transaction('records').objectStore('records').index('date').getAll(date);
+   q.onsuccess=()=>{
+    try{
+     const saved=q.result.sort((a,b)=>a.revision-b.revision);
+     for(const record of saved)M.verifySnapshot(record);
+     resolve(saved.at(-1)||null);
+    }catch(error){reject(error);}
+   };
+   q.onerror=()=>reject(q.error);
+  });}finally{db.close();}
+ }
  async function save(){
   if(readonly||loadError||busy||loadingLedger)throw Error('この一覧は保存できません');
-  const day=ctx.getDay(),token=op,snapshot=M.createSnapshot(day,supplements,prior);snapshot.id=dayDate+'|'+snapshot.revision;
-  busy=true;render();const db=await database();try{await new Promise((resolve,reject)=>{const tx=db.transaction('records','readwrite'),s=tx.objectStore('records'),q=s.index('date').getAll(dayDate);let why;
+  const day=ctx.getDay(),token=op,snapshot=M.createSnapshot(day,supplements,prior,Date.now(),{b6:true,a8Conditions});snapshot.id=dayDate+'|'+snapshot.revision;
+  busy=true;render();let db;try{db=await database();await new Promise((resolve,reject)=>{const tx=db.transaction('records','readwrite'),s=tx.objectStore('records'),q=s.index('date').getAll(dayDate);let why;
    q.onsuccess=()=>{try{if(op!==token)throw Error('保存中に表示が変わりました');const last=q.result.sort((a,b)=>a.revision-b.revision).at(-1)||null;if(JSON.stringify(last)!==JSON.stringify(prior))throw Error('別画面で保存版が変わりました。上書きせず停止しました');s.add(snapshot);}catch(e){why=e;tx.abort();}};
    tx.oncomplete=resolve;tx.onabort=()=>reject(why||tx.error);tx.onerror=()=>{};
-  });prior=snapshot;const backup=M.writeBackup(snapshot);await globalThis.ABCFixedBaseHostReady;const host=globalThis.ABCFixedBaseHost?await ABCFixedBaseHost.save(snapshot):{ok:false,error:'本体保存機能を読み込み中です'};db.close();busy=false;render();note((host.ok?'アプリ本体にも保存しました。':'アプリ本体への保存は未完了：'+host.error+'。')+'固定ベースの入力・買い目を保存しました。'+(backup.ok?'予備保存も完了。':'予備保存は未完了：'+backup.error));}finally{db.close();busy=false;}
+  });prior=snapshot;const backup=M.writeBackup(snapshot);await globalThis.ABCFixedBaseHostReady;const host=globalThis.ABCFixedBaseHost?await ABCFixedBaseHost.save(snapshot):{ok:false,error:'本体保存機能を読み込み中です'};db.close();busy=false;render();note((host.ok?'アプリ本体にも保存しました。':'アプリ本体への保存は未完了：'+host.error+'。')+'固定ベースの入力・買い目を保存しました。'+(backup.ok?'予備保存も完了。':'予備保存は未完了：'+backup.error));}finally{db?.close();if(busy){busy=false;render();}}
  }
  function download(name,data,type){const a=el('a'),url=URL.createObjectURL(new Blob([data],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
  function button(label,handler,disabled=false){const b=el('button',label);b.type='button';b.disabled=disabled;b.onclick=async()=>{try{await handler();}catch(e){note('停止：'+e.message);}};return b;}
@@ -33,15 +46,27 @@ root.ABCFixedBaseView={create(ctx){
   try{for(const k of wanted){if(date!==dayDate||readonly)break;try{await fetchOne(k);good++;}catch(e){errors.push(k+'：'+e.message);}note('公式出走表を取得中 '+(good+errors.length)+' / '+wanted.length);}}finally{busy=false;render();note('取得 '+good+'R'+(errors.length?'／未取得 '+errors.join('／'):''));}}
  function render(){
   const day=ctx.getDay();if(!day||ctx.getShownRecord()||day.date<'2026-11-12'){panel.hidden=true;return;}panel.hidden=false;
-  if(dayDate!==day.date){dayDate=day.date;op++;supplements={};prior=null;loadError='';loadingLedger=true;const serial=++readSerial;
+  if(dayDate!==day.date){dayDate=day.date;op++;supplements={};prior=null;a8Conditions=0;loadError='';loadingLedger=true;const serial=++readSerial;
    latest(dayDate).then(record=>{if(serial!==readSerial||dayDate!==day.date)return;if(record){prior=record;supplements=record.supplements;}
     if(!viewingSaved)for(const r of records()){const k=key(r),s=supplements[k];if(!closed(r)&&s?.official&&!s.course){M.validateProfile(day,r,s.official);const course=M.officialPeriodCourse(day,r);if(course)supplements={...supplements,[k]:{...s,course}};}}
     loadingLedger=false;render();}).catch(e=>{if(serial!==readSerial)return;loadingLedger=false;loadError='保存済み固定ベースを読み取れません：'+e.message;render();});}
   readonly=!!ctx.getShownRecord()||viewingSaved;panel.replaceChildren();
-  panel.append(el('h2',day.date+'｜固定ベース A・B・C・D・E・K'),el('p','2026年11月12日確定版。表示した買い目を分類ごとに確認できます。旧版の保存記録は変更しません。'));
+  const b6=!prior||prior.engineRevision>=5;
+  const conditions=prior?prior.a8Conditions:a8Conditions;
+  const requiresChoice=!prior&&!conditions;
+  panel.append(el('h2',day.date+'｜固定ベース A・B・C・D・E・K'),el('p','Bは'+(b6?'1レース6点':'保存時の9点')+'で表示します。'));
   const status=el('p',loadError||'公式全国成績・平均STと、旧版で使用していた公式期別1コース率を自動取得します。適用期間外・データ不足の場合は判定待ちになります。');status.id='fixed-status';status.setAttribute('role','status');panel.append(status);
-  const actions=el('div');actions.className='secondary-actions';actions.append(button('全レースの判定データを自動取得',fetchAll,busy||readonly||loadingLedger||!!loadError),button('固定ベースの入力・買い目を保存',save,busy||readonly||loadingLedger||!!loadError));panel.append(actions);
-  try{model=M.compute(day,supplements);}catch(e){panel.append(el('p','判定停止：'+e.message));return;}
+  if(!prior||conditions){
+   const label=el('label','Aの抽出条件'),select=el('select');select.id='fixed-a8-conditions';
+   for(const [value,text] of [[0,'選択してください'],[2,'2条件'],[3,'3条件（1号艇の全国2連対率20％以下）']]){
+    const option=el('option',text);option.value=String(value);select.append(option);
+   }
+   select.value=String(conditions);select.disabled=!!prior||busy||readonly||loadingLedger||!!loadError;
+   select.onchange=()=>{a8Conditions=Number(select.value);op++;render();$('fixed-a8-conditions')?.focus();};
+   label.append(select);panel.append(label);
+  }
+  const actions=el('div');actions.className='secondary-actions';actions.append(button('全レースの判定データを自動取得',fetchAll,busy||readonly||loadingLedger||!!loadError),button('固定ベースの入力・買い目を保存',save,busy||readonly||loadingLedger||!!loadError||requiresChoice));panel.append(actions);
+  try{model=M.compute(day,supplements,{b6,a8Conditions:conditions});}catch(e){panel.append(el('p','判定停止：'+e.message));return;}
   panel.append(el('p',Object.entries(model.counts).map(([g,n])=>g+' '+n+'R').join(' ／ ')+' ／ 重複除外 '+model.uniqueRaces+'R ／ 取得済み '+model.receivedRaces+'R'));
   const selector=el('select');selector.id='fixed-race';selector.setAttribute('aria-label','固定ベースの確認レース');
   for(const r of records()){const o=el('option',r.venue+r.race_number+'R　'+r.deadline);o.value=key(r);selector.append(o);}
@@ -58,8 +83,9 @@ root.ABCFixedBaseView={create(ctx){
   }
   for(const group of ['A','B','C','D','E','K']){
    const rs=model.rows.filter(x=>x.group===group),sec=el('section');sec.dataset.fixedGroup=group;sec.append(el('h3',group+'一覧　'+new Set(rs.map(x=>x.key)).size+'R'+(rs.length!==new Set(rs.map(x=>x.key)).size?' ／'+rs.length+'型':'')));
-   if(!rs.length)sec.append(el('p','該当する買い目はありません。未確認項目があるレースは下の判定待ちに表示します。'));
+   if(!rs.length)sec.append(el('p',group==='A'&&requiresChoice?'Aの抽出条件を選ぶと買い目が表示されます。':'該当する買い目はありません。未確認項目があるレースは下の判定待ちに表示します。'));
    for(const x of rs){const card=el('article');card.className='fixed-race-card';card.append(el('h4',x.record.venue+x.record.race_number+'R ／締切 '+x.record.deadline+' ／'+x.points+'点'+(x.axis?' ／軸'+x.axis:'')),el('p',(x.patterns||[]).map(p=>({'A-RED-A2-01':'🔴・①A2','A-RED-A2-ABABA-02':'①〜⑤がABABA','B-TOP3-124-134-135':'全国率順124・134・135','C-2A2-RATE1':'②A2・全国率1位・平均ST差0.05秒以上','C-5A1':'⑤A1・平均ST差0.03秒以上','E13-K4':'E K・13型の基本4点','B-K-002':'採用済みK基本形','B-K-003':'K基本形・全国率5位④'})[p]||p).join(' ／ ')||'採用済み一般形16点'));
+    if(x.rankingMethod)card.append(el('p','B候補の比較：'+x.rankingMethod));
     const forms=el('div');forms.className='fixed-forms';for(const line of x.forms)forms.append(el('div',line));card.append(forms);
     card.append(button('購入入力欄にこの買い目を表示',()=>{if(closed(x.record))throw Error('締切後の買い目は購入候補へ転記できません');ctx.daily.focus(x.key);$('purchase-input').value=x.tickets.map(t=>t+' 100').join('\n');$('purchase-input').dispatchEvent(new Event('input',{bubbles:true}));note('購入入力欄へ表示しました。金額を確認して購入記録を保存してください。');},busy||closed(x.record)));
     sec.append(card);
@@ -67,9 +93,9 @@ root.ABCFixedBaseView={create(ctx){
   }
   const held=el('details');held.id='fixed-held';held.append(el('summary','判定待ち '+model.held.length+'件'));
   for(const x of model.held)held.append(el('p',x.record.venue+x.record.race_number+'R【'+x.group+'】'+x.reason));panel.append(held);
-  const ex=el('div');ex.className='secondary-actions';ex.append(button('固定ベースのJSONを保存',()=>{const s=M.createSnapshot(day,supplements,prior);download('固定ベース_'+day.date+'.json',JSON.stringify(s,null,2),'application/json');},busy||!!loadError),button('買い目テキストを保存',()=>{const lines=[day.date+' 固定ベース '+F.VERSION];for(const x of model.rows)lines.push('',x.group+' '+x.record.venue+x.record.race_number+'R '+x.points+'点',...x.forms);download('固定ベース_買い目_'+day.date+'.txt',lines.join('\n'),'text/plain;charset=utf-8');},busy));panel.append(ex);
+  const ex=el('div');ex.className='secondary-actions';ex.append(button('固定ベースのJSONを保存',()=>{const s=M.createSnapshot(day,supplements,prior,Date.now(),{b6:true,a8Conditions});download('固定ベース_'+day.date+'.json',JSON.stringify(s,null,2),'application/json');},busy||loadingLedger||!!loadError||requiresChoice),button('買い目テキストを保存',()=>{const lines=[day.date+' 固定ベース '+F.VERSION];for(const x of model.rows)lines.push('',x.group+' '+x.record.venue+x.record.race_number+'R '+x.points+'点',...x.forms);download('固定ベース_買い目_'+day.date+'.txt',lines.join('\n'),'text/plain;charset=utf-8');},busy||loadingLedger||!!loadError));panel.append(ex);
  }
- function hideLegacy(){const day=ctx.getDay(),active=!!day&&!ctx.getShownRecord()&&day.date>='2026-11-12';if($('candidate-build'))$('candidate-build').textContent=day&&!active?'旧版ルールの保存記録｜'+(day.ruleVersion||'旧版'):'2026年11月12日固定ベース｜A12点・B9点・C/D16点・E10点・K4点';const storageTitle=$('storage-help')?.querySelector('h2');if(storageTitle)storageTitle.textContent=active?'旧版一覧の保存とバックアップ':'一覧の保存とバックアップ';for(const id of legacyIds){const n=$(id);if(n)n.hidden=active;}
+ function hideLegacy(){const day=ctx.getDay(),active=!!day&&!ctx.getShownRecord()&&day.date>='2026-11-12';if($('candidate-build'))$('candidate-build').textContent=day&&!active?'旧版ルールの保存記録｜'+(day.ruleVersion||'旧版'):'固定ベース｜A・B・C・D・E・K';const storageTitle=$('storage-help')?.querySelector('h2');if(storageTitle)storageTitle.textContent=active?'旧版一覧の保存とバックアップ':'一覧の保存とバックアップ';for(const id of legacyIds){const n=$(id);if(n)n.hidden=active;}
   for(const id of ['export-text','open-result-viewer'])if($(id)){$(id).hidden=active;} const listLink=document.querySelector('a[href="#list-host"],a[href="#fixed-base-panel"]');if(listLink)listLink.setAttribute('href',active?'#fixed-base-panel':'#list-host'); const oldSave=$('save-pending')?.closest('.panel');if(oldSave)oldSave.hidden=active;
   // History always uses its original renderer. New fixed-base data has its own ledger.
   panel.hidden=!active;

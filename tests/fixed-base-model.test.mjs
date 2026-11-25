@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
-const e={URL};e.globalThis=e;vm.createContext(e);for(const f of ['vendor/candidate-engine.js','fixed-base.js','fixed-base-model.js'])vm.runInContext(fs.readFileSync('public/creator/'+f,'utf8'),e);const M=e.ABCFixedBaseModel,F=e.ABCFixedBase;
+const e={URL};e.globalThis=e;vm.createContext(e);for(const f of ['vendor/candidate-engine.js','fixed-base.js','fixed-base-b6.js','fixed-base-model.js'])vm.runInContext(fs.readFileSync('public/creator/'+f,'utf8'),e);const M=e.ABCFixedBaseModel,F=e.ABCFixedBase;
 const date='2026-11-12',r={venue:'宮島',race_number:1,deadline:'23:59',race_date:date,entrants:[]},key='宮島|1',day={date,input:{race_date:date,races:[r],additional_exclusions:[]},members:{[key]:[1,2,3,4,5,6].map((_,i)=>({registration_number:String(5000+i)}))}};
 const p={schema:1,date,venue:'17',race:1,source:M.officialURL(date,r),retrievedAt:'2026-11-12T10:00:00Z',boats:[60,36,52,12,44,20].map((n,i)=>({lane:i+1,registration:String(5000+i),name:'選手'+i,grade:i===0?'A2':i===2?'A1':i===4?'A2':'B1',nationalWin:'5.00',nationalTwo:String(n),averageST:'0.15'}))};
 const supp={[key]:{official:p}};
@@ -15,3 +15,55 @@ const overlap=JSON.parse(JSON.stringify(supp));overlap[key].official.boats.forEa
 const multiple=M.compute(day,overlap,{legacyK:true});assert.equal(multiple.counts.K,1);assert.equal(multiple.rows.filter(x=>x.group==='K').length,3);assert.equal(multiple.uniqueRaces,1);assert.ok(multiple.rows.filter(x=>x.group==='K').every(x=>x.points===4));
 const newB=JSON.parse(JSON.stringify(supp));newB[key].official.boats.forEach((b,i)=>b.nationalTwo=String([60,52,28,44,36,20][i]));const split=M.compute(day,newB).rows.find(x=>x.group==='B');assert.ok(split);assert.equal(split.sourceClassification.originalB,false);assert.equal(split.displayCategory,'B');assert.equal(split.betType,'通常B9点');
 console.log('元抽出・表示分類・買い目型の区別、およびK複数型の保持とレース重複除外OK');
+
+const savedAt = Date.parse('2026-11-12T10:00:00Z');
+const b6Snapshot = M.createSnapshot(day, supp, null, savedAt, {b6:true});
+const savedB6 = b6Snapshot.model.rows.find(row => row.group === 'B');
+assert.equal(b6Snapshot.engineRevision, 5);
+assert.equal(savedB6.points, 6);
+assert.equal(savedB6.betType, '通常B6点');
+assert.equal(savedB6.rankingMethod, '全国2連対率（能力指数不足）');
+assert.equal(new Set(savedB6.tickets).size, 6);
+assert.ok(savedB6.tickets.every(ticket => ticket.startsWith('1-')));
+assert.equal(M.verifySnapshot(b6Snapshot), b6Snapshot);
+assert.deepEqual(M.currentModel(b6Snapshot).rows.find(row => row.group === 'B'), savedB6);
+assert.equal(M.verifySnapshot(snapshot).model.rows.find(row => row.group === 'B').points, 9);
+assert.equal(M.createSnapshot(day, supp, snapshot, savedAt, {b6:true}).engineRevision, 4);
+const cutoff = Date.parse('2026-11-13T00:00:00Z');
+assert.throws(() => M.createSnapshot(day, changed, b6Snapshot, cutoff), /締切後/);
+assert.equal(M.createSnapshot(day, supp, b6Snapshot, cutoff).engineRevision, 5);
+const metrics = M.validateProfile(day, r, p);
+const known = {boats:[2538,2878,3024,3054,3072,3081].map(registration => ({registration:String(registration)}))};
+assert.equal(e.ABCFixedBaseB6.rankRace(F.boats(metrics), known, date).method, '全国2連対率＋公式能力指数');
+const missingRates = metrics.map(boat => ({...boat,rate:null}));
+assert.equal(e.ABCFixedBaseB6.rankRace(F.boats(missingRates), known, date).pattern, '1234');
+assert.equal(e.ABCFixedBaseB6.rankRace(F.boats(metrics), p, '2027-01-01').method, '全国2連対率（能力指数不足）');
+const noB = JSON.parse(JSON.stringify(supp));
+noB[key].official.boats[5].nationalTwo = '80';
+assert.equal(M.compute(day, noB, {b6:true}).rows.some(row => row.group === 'B'), false);
+
+const aProfile={...p,boats:p.boats.map((boat,index)=>({...boat,registration:known.boats[index].registration}))};
+const aDay={...day,members:{[key]:known.boats.map(boat=>({registration_number:boat.registration}))}};
+assert.deepEqual(JSON.parse(JSON.stringify(M.evaluateA8Candidates(aDay,r,aProfile,{conditions:3}))),{candidates:[],unknown:[]});
+assert.throws(()=>M.evaluateA8Candidates(day,r,aProfile,{conditions:3}),/登録番号不一致/);
+
+// The same pre-race profile can qualify under two conditions and fail the 20% cap.
+const a8Registrations=['3072','2878','3024','3054','3081','2538'];
+const a8Day={...day,members:{[key]:a8Registrations.map(registration_number=>({registration_number}))}};
+const a8Profile={...p,boats:p.boats.map((boat,i)=>({...boat,registration:a8Registrations[i],
+  nationalTwo:String([20.01,60,54,50,40,30][i]),averageST:'0.18'}))};
+const a8Supp={[key]:{official:a8Profile}};
+const two=M.createSnapshot(a8Day,a8Supp,null,savedAt,{a8Conditions:2});
+const three=M.createSnapshot(a8Day,a8Supp,null,savedAt,{a8Conditions:3});
+assert.equal(two.engineRevision,6);
+assert.equal(three.engineRevision,6);
+assert.equal(two.model.rows.find(row=>row.group==='A').points,8);
+assert.equal(three.model.rows.some(row=>row.group==='A'),false);
+assert.equal(M.verifySnapshot(two),two);
+assert.equal(M.verifySnapshot(three),three);
+assert.equal(M.currentModel(two).a8Conditions,2);
+assert.equal(M.currentModel(three).a8Conditions,3);
+assert.equal(M.createSnapshot(a8Day,a8Supp,two,savedAt,{a8Conditions:3}).a8Conditions,2);
+assert.throws(()=>M.verifySnapshot({...three,a8Conditions:2}));
+assert.throws(()=>M.createSnapshot(a8Day,a8Supp,null,savedAt,{a8Conditions:0}));
+assert.equal(M.verifySnapshot(snapshot).model.rows.find(row=>row.group==='A').points,12);

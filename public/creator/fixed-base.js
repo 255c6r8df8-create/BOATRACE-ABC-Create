@@ -80,6 +80,28 @@ function evaluateA(input,{originalA=false,normalA=null}={}){
  const patterns=['A-RED-A2-01'];if(bs.slice(0,5).map(b=>b.grade[0]).join('')==='ABABA')patterns.push('A-RED-A2-ABABA-02');
  return result('A',null,forms,12,{patterns});
 }
+const A8_HEADS=Object.freeze({1234:'23',1235:'23',1236:'23',1245:'24',1345:'34'});
+const A8_SWITCHABLE=new Set(['1234','1235','1245']);
+function evaluateA8(input,{conditions,switchPatterns=[]}={}){
+ if(![2,3].includes(conditions))fail('A8点の抽出条件を指定してください');
+ if(!Array.isArray(switchPatterns)||switchPatterns.some(pattern=>!A8_SWITCHABLE.has(pattern)))fail('A8点の切替対象が不正です');
+ const entrants=boats(input).map(boat=>({...boat,ability100:hundredths(boat.officialAbility,'公式能力指数',100)||null}));
+ const candidates=[],unknown=[],one=entrants[0];
+ for(const [pattern,head] of Object.entries(A8_HEADS)){
+  const field=[...pattern].map(Number),opponents=field.slice(1).map(lane=>entrants[lane-1]);
+  const belowTwo=(metric)=>[one,...opponents].some(boat=>boat[metric]===null)
+   ?null:opponents.filter(boat=>boat[metric]>one[metric]).length>=2;
+  const eligible=[belowTwo('rate100'),belowTwo('ability100'),one.st100?one.st100<=18:null];
+  if(conditions===3)eligible.push(one.rate100===null?null:one.rate100<=2000);
+  if(eligible.includes(false))continue;
+  if(eligible.includes(null)){unknown.push(pattern);continue;}
+  const exterior=opponents.at(-1);
+  const switched=switchPatterns.includes(pattern)&&(exterior.rate100-one.rate100>=3000||exterior.ability100-one.ability100>=1000);
+  const heads=[...head].map(Number),seconds=[...heads,switched?exterior.boat:1].sort((a,b)=>a-b);
+  candidates.push(result('A',null,[[heads,seconds,field]],8,{patterns:[pattern],switched}));
+ }
+ return {candidates,unknown};
+}
 const K_POLICY=Object.freeze({"id":"CONFIRMED_K_20261112","source":"固定ベース_確定確認書_20261112.json / K、最新確定記録.json / K_current","entry":{"nationalFirstBoat":1,"nationalSecondBoat":5,"topFourBoats":[1,2,3,5]},"firstBoats":[1],"secondRateRanks":[3,5],"thirdRateRanks":[2,4],"points":4,"refinement":{"nationalFifthBoat":4,"sameFormation":true},"additionalCandidateRules":[]});
 function evaluateK(input){
  const bs=boats(input);if(bs.some(b=>b.rate100===null))return pending('全国2連対率6艇が不足');
@@ -125,5 +147,5 @@ function promoteE(input,confirmedK){
  if(parsed.length!==1||parsed[0][0].join('')!=='1'||parsed[0][1].length!==2||parsed[0][2].length!==2||new Set([...parsed[0][1],...parsed[0][2]]).size!==4||[...parsed[0][1],...parsed[0][2]].includes(1))fail('EのK原型が不正です');
  const [,xy,zw]=parsed[0];if(patterns.includes('13型')&&[...xy].sort((a,b)=>a-b).join('')!=='34')patterns.splice(patterns.indexOf('13型'),1);if(!patterns.length)return no('13型の①−③④の骨格に非該当');return result('E',1,[...parsed,[xy,[1],[...xy,...zw]]],10,{patterns});
 }
-return Object.freeze({VERSION,K_POLICY,boats,layout,expand,keepPair,general16,evaluateA,evaluateB,evaluateC,evaluateD,evaluateK,evaluateKs,evaluateLegacyKs,evaluateE13,promoteE});
+return Object.freeze({VERSION,K_POLICY,boats,layout,expand,keepPair,general16,evaluateA,evaluateA8,evaluateB,evaluateC,evaluateD,evaluateK,evaluateKs,evaluateLegacyKs,evaluateE13,promoteE});
 });

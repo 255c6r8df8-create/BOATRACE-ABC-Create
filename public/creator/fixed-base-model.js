@@ -35,6 +35,23 @@ function validateCourse(day,r,c){
  let u;try{u=new URL(c.source)}catch{fail('日和の確認元URLが必要です')}
  if(u.protocol!=='https:'||!['kyoteibiyori.com','www.kyoteibiyori.com'].includes(u.hostname)||u.username||u.password)fail('日和の確認元URLを指定してください');return Number(c.value);
 }
+function evaluateA8Candidates(day,race,profile,policy){
+ const boats=validateProfile(day,race,profile),periodData=root.ABCFixedBaseB6;
+ if(!periodData)fail('公式能力指数のデータを読み込めません');
+ return F.evaluateA8(boats.map((boat,index)=>({...boat,
+  officialAbility:periodData.abilityFor(profile.boats[index].registration,day.date)
+ })),policy);
+}
+function evaluateB6(boats, profile, date) {
+ const eligibility=F.evaluateB(boats);
+ if(eligibility.status!=='eligible')return eligibility;
+ if(!root.ABCFixedBaseB6)fail('B6点の比較データを読み込めません');
+ const {method,pattern}=root.ABCFixedBaseB6.rankRace(F.boats(boats),profile,date);
+ const partners=[...pattern.slice(1)].map(Number);
+ const tickets=F.expand([[[1],partners,partners]]);
+ return {...eligibility,forms:[`1-${partners.join('')}-${partners.join('')}`],tickets,
+  points:tickets.length,patterns:[pattern],rankingMethod:method};
+}
 function compute(day,supplements={},options={}){
  if(F.K_POLICY?.id!=='CONFIRMED_K_20261112')fail('確定Kの処理版が揃っていません。更新版を読み込んでください');
  if(!day||!/^20\d\d-\d\d-\d\d$/.test(day.date)||!Number.isFinite(Date.parse(day.date+'T00:00:00Z'))||new Date(day.date+'T00:00:00Z').toISOString().slice(0,10)!==day.date||day.input?.race_date!==day.date||!Array.isArray(day.input.races)||day.input.races.length>288)fail('固定一覧の日付・入力が不正です');
@@ -48,8 +65,15 @@ function compute(day,supplements={},options={}){
   if(bs.some(b=>b.rate===null)){held.push({key:k,record:r,group:'全体',reason:'公式全国成績の欠損'});continue;}
   const excluded=['徳山','芦屋','大村'].includes(r.venue)||(day.input.additional_exclusions||[]).includes(r.venue),pattern=bs.slice(1,5).map(b=>b.grade[0]).join(''),originalA=!excluded&&['ABAB','BABA'].includes(pattern);
   const fullOrder=F.boats(bs).sort((a,b)=>b.rate100-a.rate100||a.boat-b.boat).map(b=>b.boat),oldTop4=fullOrder.slice(0,4).sort((a,b)=>a-b).join(''),originalB=!excluded&&fullOrder[0]===1&&['1234','1235','1345'].includes(oldTop4),originalC=course===null?null:course<=50&&!(day.input.additional_exclusions||[]).includes(r.venue),sourceCategories=[...(originalA?['元A']:[]),...(originalB?['元B']:[]),...(originalC===true?['元C']:[])];
-  const normalA=originalA?root.BOAT_CANDIDATES.createA(bs.map(b=>({lane:b.boat,grade:b.grade,rate:Number(b.rate)})),r.race_number):null;
-  const evaluated=[F.evaluateA(bs,{originalA,normalA}),excluded?{status:'not_applicable',reason:'既存の自動抽出除外場'}:F.evaluateB(bs),F.evaluateD(bs,{originalA,periodOneCourseRate:course})];
+  const evaluated=[excluded?{status:'not_applicable',reason:'既存の自動抽出除外場'}:(options.b6?evaluateB6(bs,s.official,day.date):F.evaluateB(bs)),F.evaluateD(bs,{originalA,periodOneCourseRate:course})];
+  if(options.a8Conditions===undefined){
+   const normalA=originalA?root.BOAT_CANDIDATES.createA(bs.map(b=>({lane:b.boat,grade:b.grade,rate:Number(b.rate)})),r.race_number):null;
+   evaluated.unshift(F.evaluateA(bs,{originalA,normalA}));
+  }else if(options.a8Conditions&&!excluded){
+   const a8=evaluateA8Candidates(day,r,s.official,{conditions:options.a8Conditions});
+   evaluated.unshift(...a8.candidates);
+   if(a8.unknown.length)held.push({key:k,record:r,group:'A',reason:'全国成績・公式能力指数・平均STの不足：'+a8.unknown.join('、')});
+  }
   const rank=F.layout(bs);
   if(rank.status==='pending')held.push({key:k,record:r,group:'C',reason:(rank.reasons||[]).join('／')});
   if(rank.status==='ready'&&rank.order.indexOf(1)>=4&&F.evaluateC(bs,{originalC:true}).status!=='not_applicable'){
@@ -72,7 +96,7 @@ function compute(day,supplements={},options={}){
    for(const v of e12)evaluated.push({...v,patterns:['12型']});
    if(near12&&!e12.length)held.push({key:k,record:r,group:'E',reason:'12型の近率条件に該当。2着2艇・3着2艇の確定配置が未確認'});
   }
-  for(const v of evaluated){if(v.status==='eligible'){const same=rows.find(x=>x.key===k&&x.group===v.group&&x.tickets.join('|')===v.tickets.join('|'));if(same)same.patterns=[...new Set([...(same.patterns||[]),...(v.patterns||[])])];else rows.push({...v,key:k,record:clone(r),sourceCategories:[...sourceCategories],sourceClassification:{originalA,originalB,originalC},displayCategory:v.group,betType:({A:'通常A12点',B:'通常B9点',C:'一般形16点',D:'一般形16点',E:'格上げ10点',K:'K型4点'})[v.group],profile:clone(s.official),course:clone(s.course||null)});}else if(v.status==='pending')held.push({key:k,record:r,group:v.group||'判定',reason:(v.reasons||[]).join('／')});}
+  for(const v of evaluated){if(v.status==='eligible'){const same=rows.find(x=>x.key===k&&x.group===v.group&&x.tickets.join('|')===v.tickets.join('|'));if(same)same.patterns=[...new Set([...(same.patterns||[]),...(v.patterns||[])])];else rows.push({...v,key:k,record:clone(r),sourceCategories:[...sourceCategories],sourceClassification:{originalA,originalB,originalC},displayCategory:v.group,betType:({A:options.a8Conditions?'通常A8点':'通常A12点',B:options.b6?'通常B6点':'通常B9点',C:'一般形16点',D:'一般形16点',E:'格上げ10点',K:'K型4点'})[v.group],profile:clone(s.official),course:clone(s.course||null)});}else if(v.status==='pending')held.push({key:k,record:r,group:v.group||'判定',reason:(v.reasons||[]).join('／')});}
   if(!rows.some(x=>x.key===k)&&!held.some(x=>x.key===k))nonTargets.push(k);
  }
  const candidates=options.legacyK||options.basicK?null:clone(rows);
@@ -86,7 +110,7 @@ function compute(day,supplements={},options={}){
   rows.splice(0,rows.length,...selected.values());
  }
  for(const g of Object.keys(counts))counts[g]=new Set(rows.filter(x=>x.group===g).map(x=>x.key)).size;
- return {ruleVersion:F.VERSION,date:day.date,rows,...(candidates?{candidates,selectionPolicy:"ONE_PREFERRED_PATTERN_PER_RACE_CATEGORY_V1"}:{}),held,nonTargets,counts,uniqueRaces:new Set(rows.map(r=>r.key)).size,receivedRaces:day.input.races.length};
+ return {ruleVersion:F.VERSION,date:day.date,...(options.a8Conditions?{a8Conditions:options.a8Conditions}:{}),rows,...(candidates?{candidates,selectionPolicy:"ONE_PREFERRED_PATTERN_PER_RACE_CATEGORY_V1"}:{}),held,nonTargets,counts,uniqueRaces:new Set(rows.map(r=>r.key)).size,receivedRaces:day.input.races.length};
 }
 function validateKSeed(day,r,seed){
  const time=Date.parse(seed.confirmedAt),cutoff=Date.parse(day.date+'T'+r.deadline+':00+09:00');
@@ -96,14 +120,27 @@ function validateKSeed(day,r,seed){
  if(parts.length!==3||parts[0].join('')!=='1'||parts[1].length!==2||parts[2].length!==2||new Set(parts.flat()).size!==5||parts.flat().some(n=>!Number.isInteger(n)||n<1||n>6)||F.expand(parts.length?[parts]:[]).length!==4)fail('Kの2着・3着各2艇を確認してください');
  if(!Array.isArray(b.tickets)||JSON.stringify([...b.tickets].sort())!==JSON.stringify(F.expand([parts]).sort()))fail('Kの原型と4点が一致しません');return seed;
 }
-function createSnapshot(day,supplements,previous=null,now=Date.now()){
- const model=compute(day,supplements);if(!Number.isFinite(now))fail('保存日時が不正です');
+function createSnapshot(day,supplements,previous=null,now=Date.now(),options={}){
+ const a8Conditions=previous?previous.a8Conditions:options.a8Conditions;
+ if(a8Conditions!==undefined&&![2,3].includes(a8Conditions))fail('Aの2条件または3条件を選んでください');
+ const b6=a8Conditions!==undefined||(previous?previous.engineRevision===5:options.b6===true);
+ const model=compute(day,supplements,{b6,a8Conditions});if(!Number.isFinite(now))fail('保存日時が不正です');
  if(previous){if(previous.date!==day.date||previous.ruleVersion!==F.VERSION)fail('保存版の日付・ルール版が不一致です');
   for(const r of previous.input.races){if(now>=Date.parse(day.date+'T'+r.deadline+':00+09:00')){const next=day.input.races.find(x=>key(x)===key(r));if(JSON.stringify(next)!==JSON.stringify(r)||JSON.stringify(previous.members[key(r)])!==JSON.stringify(day.members[key(r)])||JSON.stringify(previous.supplements[key(r)]||null)!==JSON.stringify(supplements[key(r)]||null)||((previous.engineRevision||1)>=4&&JSON.stringify(previous.model.rows.filter(x=>x.key===key(r)))!==JSON.stringify(model.rows.filter(x=>x.key===key(r)))))fail('締切後の保存済み固定ベース入力は変更できません');}}
  }
- return {format:'BOATRACE_FIXED_BASE_SNAPSHOT_V1',engineRevision:4,...(previous&&(previous.engineRevision||1)<4?{recalculation:{reason:'該当候補を保持し、各レース・分類の優先買い目を1つ表示',sourceRevision:previous.revision,sourceEngineRevision:previous.engineRevision||1,notOriginalPreRacePrediction:true}}:{}),ruleVersion:F.VERSION,date:day.date,savedAt:new Date(now).toISOString(),revision:(previous?.revision||0)+1,input:clone(day.input),members:clone(day.members),fetchReport:clone(day.fetchReport||{}),supplements:clone(supplements),model:clone(model)};
+ return {format:'BOATRACE_FIXED_BASE_SNAPSHOT_V1',engineRevision:a8Conditions?6:b6?5:4,...(a8Conditions?{a8Conditions}:{}),...(previous&&(previous.engineRevision||1)<4?{recalculation:{reason:'該当候補を保持し、各レース・分類の優先買い目を1つ表示',sourceRevision:previous.revision,sourceEngineRevision:previous.engineRevision||1,notOriginalPreRacePrediction:true}}:{}),ruleVersion:F.VERSION,date:day.date,savedAt:new Date(now).toISOString(),revision:(previous?.revision||0)+1,input:clone(day.input),members:clone(day.members),fetchReport:clone(day.fetchReport||{}),supplements:clone(supplements),model:clone(model)};
 }
-function verifySnapshot(s){if(!s||s.format!=='BOATRACE_FIXED_BASE_SNAPSHOT_V1'||s.ruleVersion!==F.VERSION||!/^20\d\d-\d\d-\d\d$/.test(s.date)||s.input?.race_date!==s.date||!Number.isInteger(s.revision)||s.revision<1||!Number.isFinite(Date.parse(s.savedAt)))fail('固定ベース保存形式が不正です');const model=compute({date:s.date,input:s.input,members:s.members,fetchReport:s.fetchReport},s.supplements,{legacyE:s.engineRevision===undefined||s.engineRevision===1,legacyK:(s.engineRevision||1)<3,basicK:s.engineRevision===3});if(s.engineRevision!==undefined&&![1,2,3,4].includes(s.engineRevision))fail('未対応の保存処理版です');if(JSON.stringify(model)!==JSON.stringify(s.model))fail('保存した固定ベース買い目と入力が不一致です');return s;}
+function verifySnapshot(s){
+ if(!s||s.format!=='BOATRACE_FIXED_BASE_SNAPSHOT_V1'||s.ruleVersion!==F.VERSION||!/^20\d\d-\d\d-\d\d$/.test(s.date)||s.input?.race_date!==s.date||!Number.isInteger(s.revision)||s.revision<1||!Number.isFinite(Date.parse(s.savedAt)))fail('固定ベース保存形式が不正です');
+ if(s.engineRevision!==undefined&&![1,2,3,4,5,6].includes(s.engineRevision))fail('未対応の保存処理版です');
+ if(s.engineRevision===6?![2,3].includes(s.a8Conditions):s.a8Conditions!==undefined)fail('保存したAの抽出条件が不正です');
+ const model=compute({date:s.date,input:s.input,members:s.members,fetchReport:s.fetchReport},s.supplements,{
+  legacyE:s.engineRevision===undefined||s.engineRevision===1,legacyK:(s.engineRevision||1)<3,basicK:s.engineRevision===3,
+  b6:s.engineRevision>=5,a8Conditions:s.a8Conditions
+ });
+ if(JSON.stringify(model)!==JSON.stringify(s.model))fail('保存した固定ベース買い目と入力が不一致です');
+ return s;
+}
 const BACKUP_KEY='BOATRACE_FIXED_BASE_LAST_BACKUP_V1';
 function writeBackup(snapshot,storage){try{verifySnapshot(snapshot);(storage||root.localStorage).setItem(BACKUP_KEY,JSON.stringify(snapshot));return {ok:true};}catch(e){return {ok:false,error:e.message};}}
 function readBackup(storage){const value=(storage||root.localStorage).getItem(BACKUP_KEY);return value?verifySnapshot(JSON.parse(value)):null;}
@@ -113,7 +150,7 @@ function currentModel(s){
  // Reconstruct only the already-published, immutable period file for the saved
  // pre-deadline input. This is a reference recalculation, never an original forecast.
  for(const r of s.input.races){const k=key(r),entry=supplements[k];if(entry?.official&&!entry.course&&Date.parse(s.savedAt)<Date.parse(s.date+'T'+r.deadline+':00+09:00')){const c=officialPeriodCourse(day,r,Date.parse(s.savedAt));if(c)entry.course={...c,derivedForReference:true};}}
- return compute(day,supplements);
+ return compute(day,supplements,{b6:s.engineRevision>=5,a8Conditions:s.a8Conditions});
 }
-return Object.freeze({compute,currentModel,writeBackup,readBackup,officialURL,officialPeriodCourse,validateProfile,validateCourse,validateKSeed,createSnapshot,verifySnapshot});
+return Object.freeze({compute,evaluateA8Candidates,currentModel,writeBackup,readBackup,officialURL,officialPeriodCourse,validateProfile,validateCourse,validateKSeed,createSnapshot,verifySnapshot});
 });
