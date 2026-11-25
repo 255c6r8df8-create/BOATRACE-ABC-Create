@@ -51,6 +51,7 @@ const env={URL,Date:class extends Date { static now(){return now;} },
 };
 vm.createContext(env);
 const html=readFileSync('public/creator/index.html','utf8');
+assert.match(html,/新規一覧｜A8点（2条件・3条件）・B6点/);
 const scripts=[...html.matchAll(/<script src="([^"?]+)(?:\?[^" ]*)?" defer><\/script>/g)].map(match=>match[1]);
 const flow=scripts.filter(path=>['vendor/candidate-engine.js','fixed-base.js','fixed-base-b6.js','fixed-base-model.js','fixed-base-ui.js'].includes(path));
 assert.deepEqual(flow,['vendor/candidate-engine.js','fixed-base.js','fixed-base-b6.js','fixed-base-model.js','fixed-base-ui.js']);
