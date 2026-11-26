@@ -2,7 +2,7 @@ globalThis.ABCFixedBaseHostReady=globalThis.ABCFixedBaseHost?Promise.resolve():n
 (function(root){'use strict';
 root.ABCFixedBaseView={create(ctx){
  const F=root.ABCFixedBase,M=root.ABCFixedBaseModel,$=id=>document.getElementById(id),el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- let dayDate=null,supplements={},model=null,selected='',busy=false,prior=null,readonly=false,viewingSaved=false,loadError='',loadingLedger=false,op=0,readSerial=0,a8Conditions=0,upgradeB=false;
+ let dayDate=null,supplements={},model=null,selected='',busy=false,prior=null,readonly=false,viewingSaved=false,loadError='',loadingLedger=false,op=0,readSerial=0,a8Conditions=0,upgradeB=false,hostOnly=false;
  const panel=el('section');panel.id='fixed-base-panel';panel.className='panel';panel.hidden=true;$('list-host').before(panel);
  const note=t=>{const n=$('fixed-status');if(n)n.textContent=t;};
  const records=()=>ctx.getDay()?.input.races||[],key=r=>r.venue+'|'+r.race_number,closed=r=>Date.now()>=Date.parse(dayDate+'T'+r.deadline+':00+09:00');
@@ -26,9 +26,9 @@ root.ABCFixedBaseView={create(ctx){
   if(readonly||loadError||busy||loadingLedger)throw Error('この一覧は保存できません');
   const day=ctx.getDay(),token=op,snapshot=M.createSnapshot(day,supplements,prior,Date.now(),{b6:true,a8Conditions,b6All:!prior||upgradeB});snapshot.id=dayDate+'|'+snapshot.revision;
   busy=true;render();let db;try{db=await database();await new Promise((resolve,reject)=>{const tx=db.transaction('records','readwrite'),s=tx.objectStore('records'),q=s.index('date').getAll(dayDate);let why;
-   q.onsuccess=()=>{try{if(op!==token)throw Error('保存中に表示が変わりました');const last=q.result.sort((a,b)=>a.revision-b.revision).at(-1)||null;if(JSON.stringify(last)!==JSON.stringify(prior))throw Error('別画面で保存版が変わりました。上書きせず停止しました');s.add(snapshot);}catch(e){why=e;tx.abort();}};
+   q.onsuccess=()=>{try{if(op!==token)throw Error('保存中に表示が変わりました');const last=q.result.sort((a,b)=>a.revision-b.revision).at(-1)||null;if(JSON.stringify(last)!==JSON.stringify(hostOnly?null:prior))throw Error('別画面で保存版が変わりました。上書きせず停止しました');s.add(snapshot);}catch(e){why=e;tx.abort();}};
    tx.oncomplete=resolve;tx.onabort=()=>reject(why||tx.error);tx.onerror=()=>{};
-  });prior=snapshot;const backup=M.writeBackup(snapshot);await globalThis.ABCFixedBaseHostReady;const host=globalThis.ABCFixedBaseHost?await ABCFixedBaseHost.save(snapshot):{ok:false,error:'本体保存機能を読み込み中です'};db.close();busy=false;render();note((host.ok?'アプリ本体にも保存しました。':'アプリ本体への保存は未完了：'+host.error+'。')+'固定ベースの入力・買い目を保存しました。'+(backup.ok?'予備保存も完了。':'予備保存は未完了：'+backup.error));}finally{db?.close();if(busy){busy=false;render();}}
+  });prior=snapshot;hostOnly=false;const backup=M.writeBackup(snapshot);await globalThis.ABCFixedBaseHostReady;const host=globalThis.ABCFixedBaseHost?await ABCFixedBaseHost.save(snapshot):{ok:false,error:'本体保存機能を読み込み中です'};db.close();busy=false;render();note((host.ok?'アプリ本体にも保存しました。':'アプリ本体への保存は未完了：'+host.error+'。')+'固定ベースの入力・買い目を保存しました。'+(backup.ok?'予備保存も完了。':'予備保存は未完了：'+backup.error));}finally{db?.close();if(busy){busy=false;render();}}
  }
  function download(name,data,type){const a=el('a'),url=URL.createObjectURL(new Blob([data],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
  function button(label,handler,disabled=false){const b=el('button',label);b.type='button';b.disabled=disabled;b.onclick=async()=>{try{await handler();}catch(e){note('停止：'+e.message);}};return b;}
@@ -108,7 +108,7 @@ root.ABCFixedBaseView={create(ctx){
  }
  function render(){
   const day=ctx.getDay();if(!day||ctx.getShownRecord()||day.date<'2026-11-12'){panel.hidden=true;return;}panel.hidden=false;
-  if(dayDate!==day.date){dayDate=day.date;op++;supplements={};prior=null;a8Conditions=0;upgradeB=false;loadError='';loadingLedger=true;const serial=++readSerial;
+  if(dayDate!==day.date){dayDate=day.date;op++;supplements={};prior=null;a8Conditions=0;upgradeB=false;hostOnly=false;loadError='';loadingLedger=true;const serial=++readSerial;
    latest(dayDate).then(record=>{if(serial!==readSerial||dayDate!==day.date)return;if(record){prior=record;supplements=record.supplements;}
     if(!viewingSaved)for(const r of records()){const k=key(r),s=supplements[k];if(!closed(r)&&s?.official&&!s.course){M.validateProfile(day,r,s.official);const course=M.officialPeriodCourse(day,r);if(course)supplements={...supplements,[k]:{...s,course}};}}
     loadingLedger=false;render();}).catch(e=>{if(serial!==readSerial)return;loadingLedger=false;loadError='保存済み固定ベースを読み取れません：'+e.message;render();});}
@@ -165,7 +165,33 @@ root.ABCFixedBaseView={create(ctx){
   // History always uses its original renderer. New fixed-base data has its own ledger.
   panel.hidden=!active;
  }
- const openSaved=button('保存済み固定ベースを開く',async()=>{const date=$('date').value,record=await latest(date);if(!record)throw Error('この日の固定ベース保存はありません');ctx.restore(record);dayDate=date;readSerial++;op++;prior=record;supplements=record.supplements;upgradeB=false;viewingSaved=true;ctx.refresh();});$('intake').append(openSaved);
- return {render(){render();hideLegacy();},reset(){dayDate=null;readSerial++;op++;supplements={};prior=null;upgradeB=false;viewingSaved=false;loadingLedger=false;panel.hidden=true;hideLegacy();},getModel:()=>model};
+ const savedStatus=el('p');
+ savedStatus.setAttribute('role','status');savedStatus.hidden=true;
+ const openSaved=el('button','保存済み固定ベースを開く');openSaved.type='button';
+ openSaved.onclick=async()=>{
+  const date=$('date').value;
+  openSaved.disabled=true;savedStatus.hidden=false;savedStatus.textContent='保存済み一覧を読み込み中です。';
+  try{
+   const local=await latest(date);
+   let record=local;
+   if(!record){
+    await root.ABCFixedBaseHostReady;
+    const remote=await root.ABCFixedBaseHost?.read?.();
+    record=remote?.records?.filter(saved=>saved.date===date).sort((a,b)=>b.revision-a.revision)[0];
+    if(record)M.verifySnapshot(record);
+   }
+   if(!record)throw Error(date+'の保存済み固定ベースがありません。');
+   if($('date').value!==date)throw Error('開催日が変わりました。選んだ日付で開き直してください。');
+   ctx.restore(record);
+   dayDate=date;readSerial++;op++;prior=record;hostOnly=!local;supplements=record.supplements;upgradeB=false;viewingSaved=true;
+   ctx.refresh();
+   savedStatus.hidden=true;
+   note(date+'の保存版'+record.revision+'を開きました。');
+   panel.scrollIntoView({block:'start'});
+  }catch(error){savedStatus.textContent='一覧を開けません：'+error.message;}
+  finally{openSaved.disabled=false;}
+ };
+ $('intake').append(openSaved,savedStatus);
+ return {render(){render();hideLegacy();},reset(){dayDate=null;readSerial++;op++;supplements={};prior=null;upgradeB=false;hostOnly=false;viewingSaved=false;loadingLedger=false;panel.hidden=true;hideLegacy();},getModel:()=>model};
 }};
 })(globalThis);

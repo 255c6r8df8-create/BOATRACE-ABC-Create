@@ -9,6 +9,7 @@ class Element {
   replaceChildren() { this.children=[]; }
   setAttribute() {}
   focus() {}
+  scrollIntoView() { this.scrolled=true; }
 }
 function find(node,predicate) {
   if(predicate(node))return node;
@@ -17,6 +18,7 @@ function find(node,predicate) {
 let panel;
 const elements={'list-host':new Element('div'),intake:new Element('div')};
 const date='2026-11-26';
+elements.date={value:date};
 const now=Date.parse(date+'T08:00:00+09:00');
 const races=[1,2].map(race_number=>({venue:'宮島',race_number,deadline:'12:30',race_date:date}));
 const registration=['3072','2878','3024','3054','3081','2538'];
@@ -34,12 +36,31 @@ function request(result){
   queueMicrotask(()=>query.onsuccess());
   return query;
 }
-const index={getAll:()=>request([...stored])};
-const database={close(){},transaction:()=>({objectStore:()=>({index:()=>index})})};
+const mirrored=[];
+let hostRecords=[];
+const backupStorage=new Map();
+const database={
+  close(){},
+  transaction(){
+    const tx={};
+    const store={
+      index:()=>({getAll(){
+        const query=request([...stored]);
+        queueMicrotask(()=>tx.oncomplete?.());
+        return query;
+      }}),
+      add(record){stored.push(record);}
+    };
+    tx.objectStore=()=>store;
+    return tx;
+  }
+};
 const env={URL,URLSearchParams,Date:class extends Date { static now(){return now;} },
   document:{createElement:tag=>new Element(tag),querySelector:()=>null,
     getElementById:id=>elements[id]||(panel&&find(panel,node=>node.id===id))},
-  ABCFixedBaseHost:{},ABC_PDF_PROFILE:{supported:()=>({'17':'宮島'})},
+  ABCFixedBaseHost:{async read(){return {ok:true,records:hostRecords};},async save(record){mirrored.push(record);return {ok:true};}},
+  localStorage:{setItem:(key,value)=>backupStorage.set(key,value),getItem:key=>backupStorage.get(key)??null},
+  ABC_PDF_PROFILE:{supported:()=>({'17':'宮島'})},
   indexedDB:{open:()=>request(database)},
   fetch:async path=>{
     const url=new URL(path,'https://example.org');
@@ -60,7 +81,7 @@ const scripts=[...html.matchAll(/<script src="([^"?]+)(?:\?[^" ]*)?" defer><\/sc
 const flow=scripts.filter(path=>['vendor/candidate-engine.js','fixed-base.js','fixed-base-b6.js','fixed-base-model.js','fixed-base-ui.js'].includes(path));
 assert.deepEqual(flow,['vendor/candidate-engine.js','fixed-base.js','fixed-base-b6.js','fixed-base-model.js','fixed-base-ui.js']);
 for(const file of flow)vm.runInContext(readFileSync('public/creator/'+file,'utf8'),env);
-const view=env.ABCFixedBaseView.create({getDay:()=>day,getShownRecord:()=>null});
+const view=env.ABCFixedBaseView.create({getDay:()=>day,getShownRecord:()=>null,restore(){},refresh:()=>view.render()});
 view.render();
 await new Promise(resolve=>setImmediate(resolve));
 const selectCondition=value=>{
@@ -100,6 +121,32 @@ assert.match(textOf(group('B')),/B一覧\s+1R.*宮島2R.*6点/);
 await find(panel,node=>node.textContent==='締切前を新しいB条件で再抽出').onclick();
 assert.match(textOf(group('B')),/B一覧\s+2R.*宮島1R.*6点.*宮島2R.*6点/);
 assert.equal(stored.length,1,'Preparing the new B list does not write a saved version');
+const original=JSON.stringify(stored[0]);
+await find(panel,node=>node.textContent==='固定ベースの入力・買い目を保存').onclick();
+assert.equal(stored.length,2);
+assert.equal(JSON.stringify(stored[0]),original);
+assert.equal(stored[1].revision,2);
+assert.equal(priorModel.verifySnapshot(stored[1]).model.counts.B,2);
+assert.equal(mirrored[0],stored[1]);
+assert.equal(priorModel.readBackup().revision,2);
+assert.match(env.document.getElementById('fixed-status').textContent,/アプリ本体にも保存しました/);
+const openSaved=find(elements.intake,node=>node.textContent==='保存済み固定ベースを開く');
+await openSaved.onclick();
+assert.equal(panel.scrolled,true);
+assert.match(env.document.getElementById('fixed-status').textContent,/保存版2を開きました/);
+const originalSnapshot=stored[0];
+stored=[];
+await openSaved.onclick();
+assert.match(elements.intake.children.at(-1).textContent,/保存済み固定ベースがありません/);
+hostRecords=[originalSnapshot];
+await openSaved.onclick();
+assert.equal(elements.intake.children.at(-1).hidden,true);
+assert.match(env.document.getElementById('fixed-status').textContent,/保存版1を開きました/);
+await find(panel,node=>node.textContent==='締切前を新しいB条件で再抽出').onclick();
+await find(panel,node=>node.textContent==='固定ベースの入力・買い目を保存').onclick();
+assert.equal(stored[0].revision,2);
+assert.equal(stored[0].model.counts.B,2);
+assert.equal(JSON.stringify(hostRecords[0]),original);
 
 stored=[{date,revision:1}];
 view.reset();
