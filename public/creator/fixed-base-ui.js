@@ -170,6 +170,12 @@ root.ABCFixedBaseView={create(ctx){
  const openSaved=el('button','保存済み固定ベースを開く');openSaved.type='button';
  openSaved.onclick=async()=>{
   const date=$('date').value;
+  if(prior?.date===date&&ctx.getDay()?.date===date&&!panel.hidden){
+   savedStatus.hidden=true;
+   note(date+'の保存版'+prior.revision+'から開いている一覧です。');
+   panel.scrollIntoView({block:'start'});
+   return;
+  }
   openSaved.disabled=true;savedStatus.hidden=false;savedStatus.textContent='保存済み一覧を読み込み中です。';
   try{
    const local=await latest(date);

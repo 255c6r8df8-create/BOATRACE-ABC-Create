@@ -81,7 +81,9 @@ const scripts=[...html.matchAll(/<script src="([^"?]+)(?:\?[^" ]*)?" defer><\/sc
 const flow=scripts.filter(path=>['vendor/candidate-engine.js','fixed-base.js','fixed-base-b6.js','fixed-base-model.js','fixed-base-ui.js'].includes(path));
 assert.deepEqual(flow,['vendor/candidate-engine.js','fixed-base.js','fixed-base-b6.js','fixed-base-model.js','fixed-base-ui.js']);
 for(const file of flow)vm.runInContext(readFileSync('public/creator/'+file,'utf8'),env);
-const view=env.ABCFixedBaseView.create({getDay:()=>day,getShownRecord:()=>null,restore(){},refresh:()=>view.render()});
+let activeDay=day;
+const view=env.ABCFixedBaseView.create({getDay:()=>activeDay,getShownRecord:()=>null,
+  restore(){if(activeDay)throw Error('作成中の未保存入力があります');activeDay=day;},refresh:()=>view.render()});
 view.render();
 await new Promise(resolve=>setImmediate(resolve));
 const selectCondition=value=>{
@@ -133,9 +135,12 @@ assert.match(env.document.getElementById('fixed-status').textContent,/アプリ�
 const openSaved=find(elements.intake,node=>node.textContent==='保存済み固定ベースを開く');
 await openSaved.onclick();
 assert.equal(panel.scrolled,true);
-assert.match(env.document.getElementById('fixed-status').textContent,/保存版2を開きました/);
+assert.match(env.document.getElementById('fixed-status').textContent,/保存版2から開いている一覧/);
+assert.equal(stored.length,2);
 const originalSnapshot=stored[0];
 stored=[];
+activeDay=null;
+view.reset();
 await openSaved.onclick();
 assert.match(elements.intake.children.at(-1).textContent,/保存済み固定ベースがありません/);
 hostRecords=[originalSnapshot];
