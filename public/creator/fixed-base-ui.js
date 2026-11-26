@@ -33,34 +33,74 @@ root.ABCFixedBaseView={create(ctx){
  function download(name,data,type){const a=el('a'),url=URL.createObjectURL(new Blob([data],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
  function button(label,handler,disabled=false){const b=el('button',label);b.type='button';b.disabled=disabled;b.onclick=async()=>{try{await handler();}catch(e){note('停止：'+e.message);}};return b;}
  function setSupplement(k,value){const r=records().find(r=>key(r)===k);if(readonly||!r||closed(r)||loadError||loadingLedger)throw Error('締切後または閲覧専用の入力は変更できません');supplements={...supplements,[k]:value};op++;}
- async function fetchOne(k){const d=ctx.getDay(),r=records().find(r=>key(r)===k);if(!r||readonly||closed(r))throw Error('締切前の取得済みレースを選択してください');
-  const token=readSerial,date=dayDate,code=Object.entries(root.ABC_PDF_PROFILE.supported()).find(([,name])=>name===r.venue)?.[0];
-  let p=supplements[k]?.official;
-  if(!p){const res=await fetch('/api/sns-entry?date='+encodeURIComponent(date)+'&venue='+code+'&race='+r.race_number,{cache:'no-store'});p=await res.json();if(!res.ok)throw Error(p.error||'公式出走表を取得できません');}
-  if(token!==readSerial||date!==dayDate||ctx.getDay()!==d)throw Error('取得中に入力が変わりました。再取得してください');M.validateProfile(d,r,p);
-  const previous=supplements[k]||{},course=previous.course||M.officialPeriodCourse(d,r);
-  setSupplement(k,{...previous,official:p,...(course?{course}:{})});
+ function storeOfficial(day,race,profile){
+  M.validateProfile(day,race,profile);
+  const raceKey=key(race),previous=supplements[raceKey]||{};
+  const course=previous.course||M.officialPeriodCourse(day,race);
+  setSupplement(raceKey,{...previous,official:profile,...(course?{course}:{})});
  }
- async function fetchSelected(){if(busy)throw Error('取得中です');busy=true;render();try{await fetchOne(selected);}finally{busy=false;render();}}
+ async function fetchEntries(venue,parameters){
+  const query=new URLSearchParams({date:dayDate,venue,...parameters});
+  const response=await fetch('/api/sns-entry?'+query,{cache:'no-store'});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'公式出走表を取得できません');
+  return result;
+ }
+ function currentLoad(){
+  const token=readSerial,day=ctx.getDay();
+  return {day,active:()=>token===readSerial&&day===ctx.getDay()&&!readonly};
+ }
+ async function fetchSelected(){
+  if(busy)throw Error('取得中です');
+  const race=records().find(r=>key(r)===selected);
+  if(!race||readonly||closed(race))throw Error('締切前の取得済みレースを選択してください');
+  const {day,active}=currentLoad();
+  const code=Object.entries(root.ABC_PDF_PROFILE.supported()).find(([,name])=>name===race.venue)?.[0];
+  busy=true;render();
+  try{
+   const profile=supplements[key(race)]?.official||await fetchEntries(code,{race:race.race_number});
+   if(!active())throw Error('取得中に入力が変わりました。再取得してください');
+   storeOfficial(day,race,profile);
+  }finally{busy=false;render();}
+ }
  async function fetchAll(){
   if(busy)throw Error('取得中です');
-  const wanted=records().filter(r=>!closed(r)&&(!supplements[key(r)]?.official||!supplements[key(r)]?.course)).map(key);
-  const token=readSerial,day=ctx.getDay(),active=()=>token===readSerial&&day===ctx.getDay()&&!readonly;
+  const {day,active}=currentLoad(),cancelled=new Set((day.fetchReport?.cancelledRaces||[]).map(r=>r.venue+'|'+r.raceNumber));
+  const wanted=records().filter(r=>!closed(r)&&!cancelled.has(key(r))&&!supplements[key(r)]?.official);
+  const byVenue=new Map();
+  for(const race of wanted){
+   if(!byVenue.has(race.venue))byVenue.set(race.venue,[]);
+   byVenue.get(race.venue).push(race);
+  }
+  const venueCode=new Map(Object.entries(root.ABC_PDF_PROFILE.supported()).map(([code,name])=>[name,code]));
+  const groups=[...byVenue];
   let next=0,success=0,done=0;
   const errors=[];
   busy=true;render();
   note(`公式出走表を取得中 0 / ${wanted.length}`);
   async function worker(){
-   while(active()&&next<wanted.length){
-    const raceKey=wanted[next++];
-    try{await fetchOne(raceKey);success++;}catch(error){errors.push(raceKey+'：'+error.message);}
+   while(active()&&next<groups.length){
+    const [venue,races]=groups[next++],code=venueCode.get(venue);
+    let entries=new Map(),requestError='';
+    try{
+     const payload=await fetchEntries(code,{races:races.map(r=>r.race_number).join(',')});
+     if(payload.date!==day.date||payload.venue!==code||!Array.isArray(payload.entries))throw Error('取得した出走表の日付・場を確認できません');
+     entries=new Map(payload.entries.map(entry=>[entry.race,entry]));
+    }catch(error){requestError=error.message;}
     if(!active())return;
-    done++;
-    if(done===1||done%12===0)render();
+    for(const race of races){
+     const entry=entries.get(race.race_number);
+     try{
+      if(!entry||entry.error)throw Error(entry?.error||requestError||'出走表を取得できません');
+      storeOfficial(day,race,entry);success++;
+     }catch(error){errors.push(key(race)+'：'+error.message);}
+    }
+    done+=races.length;
+    render();
     note(`公式出走表を取得中 ${done} / ${wanted.length}`+(errors.length?` ／ 未取得 ${errors.length}R`:''));
    }
   }
-  try{await Promise.all(Array.from({length:Math.min(6,wanted.length)},worker));}
+  try{await Promise.all(Array.from({length:Math.min(3,groups.length)},worker));}
   finally{
    busy=false;render();
    if(active())note('判定データ取得 '+success+'R'+(errors.length?' ／ 未取得 '+errors.join('／'):''));

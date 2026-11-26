@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+function loadModule(path,require) {
+  const module={exports:{}};
+  const text=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  vm.runInNewContext(text,{module,exports:module.exports,require,URL,Response,Error});
+  return module.exports;
+}
+const official=loadModule('lib/boatrace.ts');
+const attempts=[];
+let active=0,peak=0;
+const route=loadModule('app/api/sns-entry/route.ts',id=>id.endsWith('boatrace')?{
+  ...official,
+  async fetchOfficialHtml(source){
+    attempts.push(source);
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    if(new URL(source).searchParams.get('rno')==='2')throw Error('temporary upstream error');
+    return source;
+  }
+}:{parseEntry:(source,stamp,venue,race)=>[{source,stamp,venue,race}]});
+const get=query=>route.GET(new Request('https://example.org/api/sns-entry?date=2026-11-26&venue=17&'+query));
+const batch=await get('races=1,2,3,4,5,6,7,8,9,10,11,12');
+assert.equal(batch.status,200);
+const body=await batch.json();
+assert.equal(body.date,'2026-11-26');
+assert.equal(body.venue,'17');
+assert.deepEqual(body.entries.map(entry=>entry.race),Array.from({length:12},(_,i)=>i+1));
+assert.equal(body.entries[1].error,'temporary upstream error');
+assert.equal(body.entries[2].boats[0].race,3);
+assert.equal(peak,4);
+assert.equal(attempts.length,12);
+for(const input of ['races=2,2','races=13','race=1&races=2','races=1&races=2','races=']){
+  assert.equal((await get(input)).status,400);
+}
+assert.equal(attempts.length,12);
+const single=await get('race=1');
+assert.equal(single.status,200);
+const entry=await single.json();
+assert.equal(entry.schema,1);
+assert.equal(entry.race,1);
+assert.equal(entry.source,body.entries[0].source);
+assert.equal((await get('race=2')).status,422);
