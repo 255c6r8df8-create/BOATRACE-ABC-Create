@@ -76,19 +76,30 @@ const loadAll=()=>find(panel,node=>node.textContent==='全レースの判定デ�
 await loadAll();
 assert.deepEqual(requested,['1,2']);
 assert.match(textOf(group('A')),/宮島1R.*8点/);
-assert.match(textOf(group('B')),/B一覧\s+0R/);
+assert.match(textOf(group('B')),/B一覧\s+1R.*宮島1R.*6点/);
 assert.match(env.document.getElementById('fixed-status').textContent,/未取得 宮島\|2/);
 failSecond=false;
 await loadAll();
 assert.deepEqual(requested,['1,2','2'],'Only the unsuccessful race should be requested again');
 assert.match(textOf(group('A')),/宮島1R.*8点/);
-assert.match(textOf(group('B')),/宮島2R.*6点/);
+assert.match(textOf(group('B')),/B一覧\s+2R.*宮島1R.*6点.*宮島2R.*6点/);
 selectCondition(3);
 assert.match(textOf(group('A')),/A一覧\s+0R/);
-assert.match(textOf(group('B')),/宮島2R.*6点/);
+assert.match(textOf(group('B')),/B一覧\s+2R.*宮島1R.*6点.*宮島2R.*6点/);
 assert.deepEqual(requested,['1,2','2'],'Switching A conditions uses the original pre-race data');
 selectCondition(2);
 assert.match(textOf(group('A')),/宮島1R.*8点/);
+
+const priorModel=env.ABCFixedBaseModel;
+const priorInputs=Object.fromEntries(profiles.map(profile=>['宮島|'+profile.race,{official:profile}]));
+stored=[priorModel.createSnapshot(day,priorInputs,null,now,{a8Conditions:2})];
+view.reset();
+view.render();
+await new Promise(resolve=>setImmediate(resolve));
+assert.match(textOf(group('B')),/B一覧\s+1R.*宮島2R.*6点/);
+await find(panel,node=>node.textContent==='締切前を新しいB条件で再抽出').onclick();
+assert.match(textOf(group('B')),/B一覧\s+2R.*宮島1R.*6点.*宮島2R.*6点/);
+assert.equal(stored.length,1,'Preparing the new B list does not write a saved version');
 
 stored=[{date,revision:1}];
 view.reset();

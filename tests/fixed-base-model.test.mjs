@@ -67,3 +67,37 @@ assert.equal(M.createSnapshot(a8Day,a8Supp,two,savedAt,{a8Conditions:3}).a8Condi
 assert.throws(()=>M.verifySnapshot({...three,a8Conditions:2}));
 assert.throws(()=>M.createSnapshot(a8Day,a8Supp,null,savedAt,{a8Conditions:0}));
 assert.equal(M.verifySnapshot(snapshot).model.rows.find(row=>row.group==='A').points,12);
+
+// The new B uses all five candidates even when the legacy national-rate order misses.
+const broad=M.createSnapshot(a8Day,a8Supp,null,savedAt,{a8Conditions:2,b6All:true});
+const broadB=broad.model.rows.find(row=>row.group==='B');
+assert.equal(broad.engineRevision,7);
+assert.equal(broadB.points,6);
+assert.ok(broadB.tickets.every(ticket=>ticket.startsWith('1-')));
+assert.equal(M.verifySnapshot(broad),broad);
+assert.equal(M.currentModel(broad).counts.B,1);
+assert.equal(M.verifySnapshot(two).model.counts.B,0);
+const missingB=JSON.parse(JSON.stringify(a8Supp));
+missingB[key].official.boats[5].nationalTwo=null;
+const fallback=M.compute(a8Day,missingB,{b6:true,a8Conditions:2,b6LegacyRaceKeys:[]}).rows.find(row=>row.group==='B');
+assert.deepEqual(JSON.parse(JSON.stringify(fallback.patterns)),['1234']);
+assert.equal(fallback.points,6);
+const manualExclude={...a8Day,input:{...a8Day.input,additional_exclusions:['宮島']}};
+assert.equal(M.compute(manualExclude,a8Supp,{b6:true,a8Conditions:2,b6LegacyRaceKeys:[]}).counts.B,0);
+
+const early={...r,deadline:'09:00'},late={...r,race_number:2},lateKey='宮島|2';
+const mixedDay={...a8Day,input:{...a8Day.input,races:[early,late]},members:{...a8Day.members,[lateKey]:a8Day.members[key]}};
+const mixedSupp={...a8Supp,[lateKey]:{official:{...a8Profile,race:2,source:M.officialURL(date,late)}}};
+const beforeClose=Date.parse(date+'T08:00:00+09:00');
+const oldMixed=M.createSnapshot(mixedDay,mixedSupp,null,beforeClose,{a8Conditions:2});
+const newMixed=M.createSnapshot(mixedDay,mixedSupp,oldMixed,Date.parse(date+'T10:00:00+09:00'),{b6All:true});
+assert.equal(newMixed.revision,2);
+assert.deepEqual(JSON.parse(JSON.stringify(newMixed.b6LegacyRaceKeys)),[key]);
+assert.equal(newMixed.model.rows.some(row=>row.key===key&&row.group==='B'),false);
+assert.equal(newMixed.model.rows.find(row=>row.key===lateKey&&row.group==='B').points,6);
+assert.equal(M.verifySnapshot(newMixed),newMixed);
+assert.equal(M.verifySnapshot(oldMixed).model.counts.B,0);
+const subsequent=M.createSnapshot(mixedDay,mixedSupp,newMixed,Date.parse(date+'T11:00:00+09:00'));
+assert.equal(subsequent.engineRevision,7);
+assert.equal(subsequent.model.counts.B,1);
+assert.throws(()=>M.verifySnapshot({...newMixed,b6LegacyRaceKeys:[]}));
