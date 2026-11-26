@@ -26,3 +26,49 @@ stored=[snapshot,{bad:true}];env.ABCFixedBaseModel.verifySnapshot=s=>{if(s.bad)t
 // When IndexedDB fails, a verified independent backup is still available.
 const open=env.indexedDB.open;env.indexedDB.open=()=>{const q={error:Error('storage unavailable')};queueMicrotask(()=>q.onerror?.());return q;};env.ABCFixedBaseModel.readBackup=()=>snapshot;await ids['fixed-reload'].onclick();assert.equal(ids['fixed-saved-date'].value,date);assert.equal(ids['fixed-race-count'].textContent,'3R');assert.match(ids['fixed-daily-status'].textContent,/予備保存から表示/);env.indexedDB.open=open;
 console.log('Intact days survive a damaged record; IndexedDB read failure falls back to independent backup without deleting originals');
+
+env.URLSearchParams=URLSearchParams;
+env.AbortSignal=AbortSignal;
+for(const race_number of [3,4,5,6,7]){
+ const item={...rows[0],key:'蒲郡|'+race_number,record:{...rows[0].record,race_number}};
+ rows.push(item);
+}
+const pending=new Map();
+let requested=0,maxPending=0;
+env.fetch=(url,options)=>new Promise(resolve=>{
+ assert.ok(options.signal instanceof AbortSignal);
+ const query=new URL(url,env.location.href).searchParams;
+ const venue=query.get('venue'),race=Number(query.get('race')),key=venue+'|'+race;
+ assert.ok(!pending.has(key),'Request each race once even when in several categories');
+ const result={date,venue,race,source:'https://www.boatrace.jp/owpc/pc/race/raceresult?rno='+race+'&jcd='+venue+'&hd=20261113',retrievedAt:'2026-11-13T12:00:00Z',status:'confirmed',order:[1,3,2],payout:1230,refunds:[]};
+ pending.set(key,(patch={},ok=true)=>{
+  pending.delete(key);
+  resolve({ok,json:async()=>({...result,...patch})});
+ });
+ requested++;
+ maxPending=Math.max(maxPending,pending.size);
+});
+const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+const matching=ids['fixed-update-results'].onclick();
+assert.equal(requested,6);
+assert.equal(ids['fixed-update-results'].disabled,true);
+assert.match(ids['fixed-daily-status'].textContent,/0 \/ 8R/);
+const slow='07|2';
+pending.get('02|1')();
+await tick();
+assert.equal(requested,7,'A completed request frees a slot while the first race is still waiting');
+await new Promise(resolve=>setTimeout(resolve,170));
+assert.match(ids['fixed-daily-lists'].textContent,/1-3-2/,'A confirmed result is displayed before the remaining races finish');
+assert.ok(pending.has(slow));
+pending.get('04|9')({status:'unconfirmed',reason:'結果待ち'});
+await tick();
+assert.equal(requested,8);
+assert.match(ids['fixed-daily-status'].textContent,/2 \/ 8R/,'Unconfirmed results count toward progress');
+pending.get('07|3')({error:'取得失敗'},false);
+for(const complete of pending.values())complete();
+await matching;
+assert.match(ids['fixed-daily-status'].textContent,/確定結果 6R ／結果待ち・未確定 1R ／取得失敗 1R/);
+assert.equal(ids['fixed-update-results'].disabled,false);
+assert.equal(maxPending,6);
+assert.equal(JSON.stringify(snapshot).includes('1230'),false,'Official results do not overwrite saved originals');
+console.log('Result matching limits concurrency, advances past a slow request, renders progressively, and reports missing results');

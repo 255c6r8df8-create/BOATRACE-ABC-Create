@@ -1,6 +1,7 @@
 (async function(){'use strict';
  const M=ABCFixedBaseModel,D=ABCDaily,$=id=>document.getElementById(id),el=(t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;return n;},money=n=>Number(n).toLocaleString('ja-JP')+'円',rate=n=>n===null?'―':n.toFixed(1)+'％';
  const venues='桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
+ const parallelResults=6,resultTimeout=25_000;
  let records=[],snapshot=null,viewModel=null,results={},purchases={},purchaseError='',busy=false,serial=0,readWarning='';
  const note=m=>{$('fixed-daily-status').textContent=m;};
  function resultURL(date,key){const [venue,no]=key.split('|'),code=venues.indexOf(venue)+1,race=Number(no);if(!code||!Number.isInteger(race)||race<1||race>12)throw Error('購入レースの場・Rが不正です');return {code:String(code).padStart(2,'0'),race,source:'https://www.boatrace.jp/owpc/pc/race/raceresult?rno='+race+'&jcd='+String(code).padStart(2,'0')+'&hd='+date.replaceAll('-','')};}
@@ -71,7 +72,53 @@
  }
  $('fixed-import').onclick=$('fixed-import-other').onclick=()=>$('fixed-import-file').click();$('fixed-import-file').onchange=()=>importSaved($('fixed-import-file').files[0]).catch(e=>note('復元停止：'+e.message));
  $('fixed-group').onchange=render;$('fixed-saved-date').onchange=choose;$('fixed-reload').onclick=()=>reload().catch(e=>note('停止：'+e.message));
- $('fixed-update-results').onclick=async()=>{if(!snapshot||busy)return;const token=serial,date=snapshot.date,keys=[...new Set([...viewModel.rows.map(x=>x.key),...Object.keys(purchases)])];busy=true;render();let confirmed=0;const errors=[];try{for(const key of keys){const u=resultURL(date,key);try{const response=await fetch('/api/result?date='+date+'&venue='+u.code+'&race='+u.race,{cache:'no-store'}),r=await response.json();if(token!==serial)return;if(!response.ok||!validResult(date,key,r))throw Error(r.error||'公式結果の照合未完了');results[key]=r;if(r.status==='confirmed')confirmed++;}catch(e){errors.push(key+'：'+e.message);}note('公式結果を照合中 '+(confirmed+errors.length)+' / '+keys.length);}}finally{busy=false;render();note('確定結果 '+confirmed+'R'+(errors.length?' ／未確認 '+errors.join('／'):''));}};
+ $('fixed-update-results').onclick=async()=>{
+  if(!snapshot||busy)return;
+  const token=serial,date=snapshot.date;
+  const keys=[...new Set([...viewModel.rows.map(row=>row.key),...Object.keys(purchases)])];
+  const errors=[];
+  let next=0,checked=0,confirmed=0,pending=0,renderTimer;
+  busy=true;
+  render();
+  const progress=()=>note('公式結果を照合中 '+checked+' / '+keys.length+'R ／ 確定 '+confirmed+'R');
+  progress();
+  async function checkResults(){
+   while(token===serial&&next<keys.length){
+    const key=keys[next++];
+    try{
+     const {code,race}=resultURL(date,key),query=new URLSearchParams({date,venue:code,race:String(race)});
+     const response=await fetch('/api/result?'+query,{cache:'no-store',signal:AbortSignal.timeout(resultTimeout)});
+     const result=await response.json();
+     if(token!==serial)return;
+     if(!response.ok||!validResult(date,key,result))throw Error(result?.error||'公式結果の照合未完了');
+     results[key]=result;
+     if(result.status==='confirmed'){
+      confirmed++;
+      if(renderTimer===undefined){
+       renderTimer=setTimeout(()=>{
+        renderTimer=undefined;
+        if(token===serial)render();
+       },150);
+      }
+     }else pending++;
+    }catch(error){
+     if(token!==serial)return;
+     const message=error.name==='TimeoutError'?'公式結果の取得が時間切れになりました':error.message;
+     errors.push(key+'：'+message);
+    }
+    checked++;
+    progress();
+   }
+  }
+  try{
+   await Promise.all(Array.from({length:Math.min(parallelResults,keys.length)},checkResults));
+  }finally{
+   clearTimeout(renderTimer);
+   busy=false;
+   render();
+   if(token===serial)note('確定結果 '+confirmed+'R ／結果待ち・未確定 '+pending+'R'+(errors.length?' ／取得失敗 '+errors.length+'R（'+errors.join('／')+'）':''));
+  }
+ };
  $('fixed-download').textContent='保存原本のJSONを保存';$('fixed-download').onclick=()=>{if(!snapshot)return;const u=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'})),a=el('a');a.href=u;a.download='固定ベース_'+snapshot.date+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);};
  try{await reload();}catch(e){note('保存済み一覧を読み取れません：'+e.message);}
 })();
