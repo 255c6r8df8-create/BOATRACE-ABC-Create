@@ -1,5 +1,5 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
-import { accessDay } from './abc-storage.js?v=20261127';
+import { accessDay } from './abc-storage.js?v=20261127-backup';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
 const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
@@ -191,6 +191,7 @@ async function loadDate(fromAction = false) {
     const saved = await accessDay(date);
     if (readId === token && (!busy || !fromAction)) {
       day = saved;
+      if (saved.storageWarning) note(saved.storageWarning.replace(/^ ／ /, ''));
     }
   } catch (error) {
     if (readId === token) note('保存データを読み込めません。' + error.message);
@@ -223,7 +224,7 @@ async function save(date, changes) {
   try {
     day = await accessDay(date, changes);
     channel?.postMessage(date);
-    return '';
+    return day.storageWarning || '';
   } catch (error) {
     for (const [key, entry] of Object.entries(changes.entries || {})) {
       if (entry) day.entries[key] = entry;
