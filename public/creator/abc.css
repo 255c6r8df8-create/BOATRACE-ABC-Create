@@ -25,3 +25,5 @@
 .abc-page .abc-hit { color:#89e6cb; font-weight:700; }
 .abc-page .abc-muted { color:#aab7c7; }
 .abc-page [hidden] { display:none; }
+.abc-page .abc-race-group { margin:1rem 0 0; }
+.abc-race-group h3 { margin:0 0 .4rem; font-size:1.05rem; }

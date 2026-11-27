@@ -33,10 +33,10 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
   <section class="panel">
     <h2>ABCレース一覧 <span id="abc-count"></span></h2>
     <div class="abc-filters">
-      <label>分類 <select id="abc-group"><option value="">ABCすべて</option><option>A</option><option>B</option><option>C</option></select></label>
+      <label>分類 <select id="abc-group"><option value="">ABCカテゴリー別</option><option value="A">A 本命</option><option value="B">B 中穴</option><option value="C">C 穴</option></select></label>
       <label>色 <select id="abc-color"><option value="">両方</option><option value="🔵">🔵 1〜6R</option><option value="🟢">🟢 7〜12R</option></select></label>
     </div>
-    <div id="abc-races" class="abc-table-wrap"></div>
+    <div id="abc-races"></div>
   </section>
   <section id="category-totals" class="panel"><h2>ABCの日別集計</h2><div id="abc-daily-totals" class="abc-table-wrap"></div></section>
   <section id="color-totals" class="panel"><h2>色別集計</h2><div id="abc-color-totals" class="abc-table-wrap"></div>
@@ -115,7 +115,7 @@ function render() {
   const shown = races.filter(row => (!group || row.selection.group === group) && (!color || raceColor(row.race) === color));
   $('abc-count').textContent = shown.length === races.length ? races.length + 'R' : shown.length + ' / ' + races.length + 'R';
 
-  const raceRows = shown.map(row => {
+  function raceRow(row) {
     const key = raceKey(row.venue, row.race);
     const result = day.results[key];
     const status = outcome.get(key).status;
@@ -124,15 +124,36 @@ function render() {
     link.href = row.source;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    return [row.deadline || '―', { content: [link] }, row.selection.group, raceColor(row.race), row.selection.pattern,
+    return [row.deadline || '―', { content: [link] }, raceColor(row.race), row.selection.pattern,
       { className: 'abc-forms', content: [row.selection.forms.join(' ／ ') + '（' + row.selection.tickets.length + '点）'] },
       { className: status === '的中' ? 'abc-hit' : '', content: [status] },
       result?.status === 'confirmed' ? result.order.join('-') : '―',
       result?.status === 'confirmed' ? yen(result.payout) : '―'];
-  });
-  $('abc-races').replaceChildren(shown.length
-    ? table(['締切', '場・R', '分類', '色', 'パターン', '買い目（艇番）', '照合', '結果', '配当'], raceRows)
-    : extractMode ? '表示するレースがありません。' : '表示するレースがありません。レース選択でABCを抽出してください。');
+  }
+
+  const list = $('abc-races');
+  list.replaceChildren();
+  for (const [category, label] of Object.entries(groups)) {
+    if (group && group !== category) continue;
+    const rows = shown.filter(row => row.selection.group === category);
+    const section = document.createElement('section');
+    section.className = 'abc-race-group';
+    const heading = document.createElement('h3');
+    heading.textContent = label + ' ' + rows.length + 'R';
+    section.append(heading);
+    if (rows.length) {
+      const scroll = document.createElement('div');
+      scroll.className = 'abc-table-wrap';
+      scroll.append(table(['締切', '場・R', '色', 'パターン', '買い目（艇番）', '照合', '結果', '配当'], rows.map(raceRow)));
+      section.append(scroll);
+    } else {
+      const empty = document.createElement('p');
+      empty.textContent = '該当レースなし';
+      section.append(empty);
+    }
+    list.append(section);
+  }
+  if (!races.length && !extractMode) list.append('レース選択でABCを抽出してください。');
 
   function totals(labels, keyOf) {
     return table(['区分', '抽出', '照合済', '的中', '的中率', '的中時回収率', '的中払戻', '返還'],
