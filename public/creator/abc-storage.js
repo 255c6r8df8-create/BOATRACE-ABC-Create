@@ -83,7 +83,7 @@ async function accessDatabase(date, changes, backup) {
   }
 }
 
-export async function accessDay(date, changes) {
+async function accessFrameDay(date, changes) {
   const backup = readBackup(date);
   let day;
   try {
@@ -99,4 +99,59 @@ export async function accessDay(date, changes) {
     rememberDay(date, { ...day, savedAt: day.savedAt || 0 });
   }
   return day;
+}
+
+const hostOrigin = 'https://boatrace-abc-app.pages.dev';
+const hostType = 'ABC_DAILY_HOST_V1';
+
+function requestHost(action, date, extra = {}) {
+  return new Promise((resolve, reject) => {
+    const requestId = crypto.randomUUID();
+    const timer = setTimeout(() => finish(() => reject(Error('アプリ本体の保存領域に接続できません。'))), 3500);
+    function finish(callback) {
+      clearTimeout(timer);
+      window.removeEventListener('message', receive);
+      callback();
+    }
+    function receive(event) {
+      const reply = event.data;
+      if (event.source !== window.parent || event.origin !== hostOrigin ||
+          reply?.type !== hostType || reply.requestId !== requestId) return;
+      finish(() => reply.ok ? resolve(reply) : reject(Error(reply.error)));
+    }
+    window.addEventListener('message', receive);
+    window.parent.postMessage({ type: hostType, requestId, action, date, ...extra }, hostOrigin);
+  });
+}
+
+export async function accessDay(date, changes) {
+  if (window.parent === window || new URL(window.location.href).searchParams.get('app_storage') !== 'host-v1') {
+    return accessFrameDay(date, changes);
+  }
+
+  try {
+    let { day } = await requestHost('read', date);
+    let frameDay;
+    if (!day) {
+      // Import the iframe's existing day only when the app has no copy.
+      frameDay = await accessFrameDay(date).catch(() => null);
+    }
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (!changes && day) return day;
+      const previous = day ?? frameDay ?? { entries: {}, results: {} };
+      if (!changes && !previous.savedAt) return previous;
+      const next = updateDay(previous, changes);
+      const reply = await requestHost('save', date, { expected: day?.savedAt ?? null, day: next });
+      if (!reply.conflict) {
+        rememberDay(date, reply.day);
+        return reply.day;
+      }
+      day = reply.day;
+    }
+    throw Error('保存データの更新が重なりました。');
+  } catch (error) {
+    if (changes) throw error;
+    const fallback = await accessFrameDay(date);
+    return { ...fallback, storageWarning: ' ／ アプリ本体の保存分を確認できません。' };
+  }
 }
