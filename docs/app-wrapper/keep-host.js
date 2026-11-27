@@ -7,3 +7,64 @@ function database(){return new Promise((resolve,reject)=>{const q=indexedDB.open
 function all(db){return new Promise((resolve,reject)=>{const q=db.transaction('records').objectStore('records').getAll();q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
 async function save(db,record){if(!valid(record))throw Error('固定ベースの形式が不正です');const existing=await all(db),body=JSON.stringify(record);if(existing.some(x=>JSON.stringify(x.record)===body))return;const hostKey=record.date+'|'+Date.now()+'|'+Math.random().toString(36).slice(2);await new Promise((resolve,reject)=>{const tx=db.transaction('records','readwrite');tx.objectStore('records').add({hostKey,record});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('本体保存が中断されました'));});const check=await all(db);if(!check.some(x=>x.hostKey===hostKey&&JSON.stringify(x.record)===body))throw Error('本体保存後の再読込を確認できません');}
 window.addEventListener('message',e=>{if(e.origin!==CHILD||!['results-frame','creator-frame'].some(id=>document.getElementById(id)?.contentWindow===e.source))return;const m=e.data;if(m?.type!==TYPE||typeof m.requestId!=='string'||m.requestId.length>150||!['read','save'].includes(m.action))return;const reply=v=>e.source.postMessage({type:TYPE,requestId:m.requestId,...v},CHILD);sequence=sequence.catch(()=>{}).then(async()=>{let db;try{db=await database();if(m.action==='save'){await save(db,m.record);reply({ok:true});}else reply({ok:true,records:(await all(db)).map(x=>x.record)});}catch(error){reply({ok:false,error:error.message});}finally{db?.close();}});});})();
+
+(() => {
+  const origin = 'https://boatrace-abc-create.255c6r8df8.workers.dev';
+  const type = 'ABC_DAILY_HOST_V1';
+
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('BOAT_LAB_ABC_DAILY_V1', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('days');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  function accessDay(db, message) {
+    return new Promise((resolve, reject) => {
+      const writing = message.action === 'save';
+      const transaction = db.transaction('days', writing ? 'readwrite' : 'readonly');
+      const days = transaction.objectStore('days');
+      const request = days.get(message.date);
+      let reply;
+      request.onsuccess = () => {
+        const day = request.result ?? null;
+        if (!writing || (day?.savedAt ?? null) !== message.expected) {
+          reply = { day, conflict: writing };
+          return;
+        }
+        days.put(message.day, message.date);
+        reply = { day: message.day };
+      };
+      transaction.oncomplete = () => resolve(reply);
+      transaction.onabort = () => reject(transaction.error || Error('アプリ本体への保存が中断されました。'));
+    });
+  }
+
+  function validDay(day, expected) {
+    return day && Object.getPrototypeOf(day.entries ?? {}) === Object.prototype &&
+      Object.getPrototypeOf(day.results ?? {}) === Object.prototype &&
+      day.entries && day.results && Number.isSafeInteger(day.savedAt) &&
+      day.savedAt > (expected ?? 0) && JSON.stringify(day).length <= 8_000_000;
+  }
+
+  window.addEventListener('message', async event => {
+    if (event.origin !== origin ||
+        !['creator-frame', 'results-frame'].some(id => document.getElementById(id)?.contentWindow === event.source)) return;
+    const message = event.data;
+    if (message?.type !== type || typeof message.requestId !== 'string' ||
+        !/^20\d\d-\d\d-\d\d$/.test(message.date) || !['read', 'save'].includes(message.action)) return;
+    const reply = payload => event.source.postMessage({ type, requestId: message.requestId, ...payload }, origin);
+    let db;
+    try {
+      if (message.action === 'save' && !validDay(message.day, message.expected)) throw Error('保存形式が不正です。');
+      db = await openDatabase();
+      reply({ ok: true, ...await accessDay(db, message) });
+    } catch (error) {
+      reply({ ok: false, error: error.message });
+    } finally {
+      db?.close();
+    }
+  });
+})();

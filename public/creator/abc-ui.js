@@ -1,5 +1,5 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
-import { accessDay } from './abc-storage.js?v=20261127-backup';
+import { accessDay } from './abc-storage.js?v=20261127-host-storage';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
 const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
@@ -179,6 +179,8 @@ async function loadDate(fromAction = false) {
   const token = ++readId;
   const url = new URL(extractMode ? 'fixed-daily.html' : 'index.html', location.href);
   url.searchParams.set('date', date);
+  const storageMode = new URL(location.href).searchParams.get('app_storage');
+  if (storageMode) url.searchParams.set('app_storage', storageMode);
   $('abc-other-view').href = url;
   if (!fromAction) {
     loading = true;
