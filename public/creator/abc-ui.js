@@ -1,0 +1,375 @@
+import { classify, raceColor } from './abc-rules.js?v=20261127';
+import { accessDay } from './abc-storage.js?v=20261127';
+
+const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
+const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
+const colors = { '🔵': '🔵 1〜6R', '🟢': '🟢 7〜12R' };
+const emptyDay = () => ({ entries: {}, results: {} });
+const datePattern = /^20\d\d-\d\d-\d\d$/;
+const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const yen = n => n.toLocaleString('ja-JP') + '円';
+const pct = n => n === null ? '―' : n.toFixed(1) + '％';
+const raceKey = (venue, race) => venue + ':' + race;
+const venueName = venue => venues[Number(venue) - 1];
+const raceName = (venue, race) => venueName(venue) + race + 'R';
+
+const extractMode = document.body.dataset.mode === 'extract';
+const main = document.getElementById('abc-app');
+main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレース'}</h1>
+  <a id="abc-other-view">${extractMode ? '本日のレース・集計' : 'レース選択'}</a></header>
+  <section class="panel">
+    <div class="abc-controls">
+      <label>開催日<input id="abc-date" type="date" required></label>
+      ${extractMode ? '<label>レース<select id="abc-race"><option value="">全レース</option></select></label>' : ''}
+      <div class="abc-actions">
+        ${extractMode ? '<button class="primary" id="abc-extract">ABCを抽出</button>' : ''}
+        <button id="abc-reconcile">結果を照合</button>
+      </div>
+    </div>
+    ${extractMode ? '<details><summary>開催場を指定（未選択は全開催場）</summary><div id="abc-venues" class="abc-venues"></div></details>' : ''}
+    <p id="abc-status" role="status" aria-live="polite"></p>
+    <details id="abc-issues" hidden><summary>取得できなかったレース</summary><ul></ul></details>
+  </section>
+  <section class="panel">
+    <h2>ABCレース一覧 <span id="abc-count"></span></h2>
+    <div class="abc-filters">
+      <label>分類 <select id="abc-group"><option value="">ABCすべて</option><option>A</option><option>B</option><option>C</option></select></label>
+      <label>色 <select id="abc-color"><option value="">両方</option><option value="🔵">🔵 1〜6R</option><option value="🟢">🟢 7〜12R</option></select></label>
+    </div>
+    <div id="abc-races" class="abc-table-wrap"></div>
+  </section>
+  <section id="category-totals" class="panel"><h2>ABCの日別集計</h2><div id="abc-daily-totals" class="abc-table-wrap"></div></section>
+  <section id="color-totals" class="panel"><h2>色別集計</h2><div id="abc-color-totals" class="abc-table-wrap"></div>
+    <p class="abc-muted">各買い目を1点100円とした集計です。的中率は照合済みの有効レースで計算します。</p>
+  </section>`;
+
+const $ = id => document.getElementById(id);
+const dateInput = $('abc-date');
+const note = message => { $('abc-status').textContent = message; };
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('boatrace-abc-days') : null;
+let day = emptyDay();
+let busy = false;
+let readId = 0;
+let loading = false;
+
+if (extractMode) {
+  for (let race = 1; race <= 12; race++) $('abc-race').add(new Option(race + 'R', String(race)));
+  venues.forEach((venue, index) => {
+    const label = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.value = String(index + 1).padStart(2, '0');
+    label.append(check, venue);
+    $('abc-venues').append(label);
+  });
+}
+
+function setIssues(issues) {
+  const panel = $('abc-issues');
+  panel.hidden = !issues.length;
+  const list = panel.querySelector('ul');
+  list.replaceChildren(...issues.map(issue => {
+    const item = document.createElement('li');
+    item.textContent = issue;
+    return item;
+  }));
+}
+
+function table(columns, rows) {
+  const node = document.createElement('table');
+  const heading = node.createTHead().insertRow();
+  for (const column of columns) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = column;
+    heading.append(cell);
+  }
+  const body = node.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const value of row) {
+      const td = tr.insertCell();
+      if (typeof value === 'object') {
+        td.className = value.className || '';
+        td.append(...value.content);
+      } else td.textContent = value;
+    }
+  }
+  return node;
+}
+
+function render() {
+  const races = Object.values(day.entries).filter(row => row.selection)
+    .sort((a, b) => (a.deadline || '99:99').localeCompare(b.deadline || '99:99') ||
+      a.venue.localeCompare(b.venue) || a.race - b.race);
+  if ($('abc-extract')) $('abc-extract').disabled = busy || loading;
+  $('abc-reconcile').disabled = busy || loading || !races.length;
+  dateInput.disabled = busy;
+
+  const bets = Object.fromEntries(races.map(row => [raceKey(row.venue, row.race),
+    row.selection.tickets.map(bet => ({ bet, amount: 100 }))]));
+  const resolved = globalThis.ABCDaily.calculate(bets, day.results);
+  const outcome = new Map(resolved.rows.map(row => [row.key, row]));
+  const group = $('abc-group').value;
+  const color = $('abc-color').value;
+  const shown = races.filter(row => (!group || row.selection.group === group) && (!color || raceColor(row.race) === color));
+  $('abc-count').textContent = shown.length === races.length ? races.length + 'R' : shown.length + ' / ' + races.length + 'R';
+
+  const raceRows = shown.map(row => {
+    const key = raceKey(row.venue, row.race);
+    const result = day.results[key];
+    const status = outcome.get(key).status;
+    const link = document.createElement('a');
+    link.textContent = raceName(row.venue, row.race);
+    link.href = row.source;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return [row.deadline || '―', { content: [link] }, row.selection.group, raceColor(row.race), row.selection.pattern,
+      { className: 'abc-forms', content: [row.selection.forms.join(' ／ ') + '（' + row.selection.tickets.length + '点）'] },
+      { className: status === '的中' ? 'abc-hit' : '', content: [status] },
+      result?.status === 'confirmed' ? result.order.join('-') : '―',
+      result?.status === 'confirmed' ? yen(result.payout) : '―'];
+  });
+  $('abc-races').replaceChildren(shown.length
+    ? table(['締切', '場・R', '分類', '色', 'パターン', '買い目（艇番）', '照合', '結果', '配当'], raceRows)
+    : extractMode ? '表示するレースがありません。' : '表示するレースがありません。レース選択でABCを抽出してください。');
+
+  function totals(labels, keyOf) {
+    return table(['区分', '抽出', '照合済', '的中', '的中率', '的中時回収率', '的中払戻', '返還'],
+      Object.entries(labels).map(([key, label]) => {
+        const selected = races.filter(row => keyOf(row) === key).map(row => outcome.get(raceKey(row.venue, row.race)));
+        const settled = selected.filter(row => row.status !== '未確定');
+        const decided = settled.filter(row => row.active > 0);
+        const hits = decided.filter(row => row.hit);
+        const payout = hits.reduce((sum, row) => sum + row.winningPayout, 0);
+        const stake = hits.reduce((sum, row) => sum + row.spent, 0);
+        const refund = settled.reduce((sum, row) => sum + row.refund, 0);
+        return [label, selected.length, settled.length, hits.length,
+          pct(decided.length ? hits.length / decided.length * 100 : null),
+          pct(stake ? payout / stake * 100 : null), yen(payout), yen(refund)];
+      }));
+  }
+  $('abc-daily-totals').replaceChildren(totals(groups, row => row.selection.group));
+  $('abc-color-totals').replaceChildren(totals(colors, row => raceColor(row.race)));
+}
+
+async function loadDate(fromAction = false) {
+  const date = dateInput.value;
+  const token = ++readId;
+  const url = new URL(extractMode ? 'fixed-daily.html' : 'index.html', location.href);
+  url.searchParams.set('date', date);
+  $('abc-other-view').href = url;
+  if (!fromAction) {
+    loading = true;
+    day = emptyDay();
+    setIssues([]);
+    note('');
+    render();
+  }
+  try {
+    const saved = await accessDay(date);
+    if (readId === token && (!busy || !fromAction)) {
+      day = saved;
+    }
+  } catch (error) {
+    if (readId === token) note('保存データを読み込めません。' + error.message);
+  } finally {
+    if (readId === token) {
+      loading = false;
+      render();
+    }
+  }
+}
+
+async function api(path, params) {
+  const response = await fetch('/api/' + path + '?' + new URLSearchParams(params), {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(65_000),
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || '公式情報を取得できません。');
+  return data;
+}
+
+async function pool(items, limit, run) {
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(items.length, limit) }, async () => {
+    while (cursor < items.length) await run(items[cursor++]);
+  }));
+}
+
+async function save(date, changes) {
+  try {
+    day = await accessDay(date, changes);
+    channel?.postMessage(date);
+    return '';
+  } catch (error) {
+    for (const [key, entry] of Object.entries(changes.entries || {})) {
+      if (entry) day.entries[key] = entry;
+      else delete day.entries[key];
+    }
+    Object.assign(day.results, changes.results);
+    return ' ／ 端末に保存できませんでした。' + error.message;
+  }
+}
+
+async function extract(date) {
+  const selectedVenues = new Set([...document.querySelectorAll('#abc-venues input:checked')].map(input => input.value));
+  const selectedRace = Number($('abc-race').value);
+  note('公式開催情報を取得中');
+  const schedule = await api('schedule', { date });
+  if (schedule.date !== date || !Array.isArray(schedule.statuses) || !Array.isArray(schedule.venues) ||
+      !schedule.venues.length || schedule.venues.some(venue => !venueName(venue))) throw Error('公式開催情報を確認できません。');
+
+  const issues = [];
+  const changes = {};
+  const jobs = [];
+  const now = Date.now();
+  const historical = date < today();
+  let reused = 0;
+  for (const venue of schedule.venues) {
+    if (selectedVenues.size && !selectedVenues.has(venue)) continue;
+    const status = schedule.statuses.find(row => row.venue === venue);
+    if (!status || status.blocked) {
+      issues.push(venueName(venue) + '：' + (status?.reason || '開催状況を確認できません。'));
+      continue;
+    }
+    const wanted = [];
+    for (let race = 1; race <= 12; race++) {
+      if (selectedRace && race !== selectedRace) continue;
+      const key = raceKey(venue, race);
+      if (status.cancelledFrom && race >= status.cancelledFrom) {
+        changes[key] = null;
+        continue;
+      }
+      const entry = day.entries[key];
+      const deadline = entry?.deadline && Date.parse(date + 'T' + entry.deadline + ':00+09:00');
+      if (entry && (historical || (deadline && deadline <= now) || Date.parse(entry.retrievedAt) > now - 60_000)) {
+        reused++;
+        continue;
+      }
+      wanted.push(race);
+    }
+    if (wanted.length) jobs.push({ venue, wanted });
+  }
+  const total = jobs.reduce((sum, job) => sum + job.wanted.length, 0);
+  let done = 0;
+  note('公式出走表を取得中 ' + done + ' / ' + total + 'R');
+  await pool(jobs, 5, async ({ venue, wanted }) => {
+    let entries, failure;
+    try {
+      const batch = await api('sns-entry', { date, venue, races: wanted.join(','), view: 'abc' });
+      if (batch.date !== date || batch.venue !== venue || !Array.isArray(batch.entries)) throw Error('出走表の日付・場が一致しません。');
+      entries = new Map(batch.entries.map(entry => [entry.race, entry]));
+    } catch (error) {
+      failure = error.message;
+    }
+    for (const race of wanted) {
+      try {
+        const entry = entries?.get(race);
+        if (!entry || entry.error) throw Error(entry?.error || failure || '出走表を確認できません。');
+        const source = 'https://www.boatrace.jp/owpc/pc/race/racelist?rno=' + race + '&jcd=' + venue + '&hd=' + date.replaceAll('-', '');
+        if (entry.date !== date || entry.venue !== venue || entry.source !== source ||
+            !Number.isFinite(Date.parse(entry.retrievedAt))) throw Error('出走表の出典を確認できません。');
+        changes[raceKey(venue, race)] = { venue, race, source, retrievedAt: entry.retrievedAt,
+          deadline: entry.deadline, selection: classify(entry.boats) };
+      } catch (error) {
+        issues.push(raceName(venue, race) + '：' + error.message);
+      }
+    }
+    done += wanted.length;
+    note('公式出走表を取得中 ' + done + ' / ' + total + 'R');
+  });
+  const warning = await save(date, { entries: changes });
+  const count = Object.values(day.entries).filter(row => row.selection).length;
+  note('ABC抽出 ' + count + 'R' + (reused ? ' ／ 出走表再利用 ' + reused + 'R' : '') +
+    (issues.length ? ' ／ 確認できなかった項目 ' + issues.length + '件' : '') + warning);
+  setIssues(issues);
+}
+
+function validResult(result) {
+  return result.status === 'confirmed' && Array.isArray(result.order) &&
+    result.order.length === 3 && new Set(result.order).size === 3 &&
+    result.order.every(boat => Number.isInteger(boat) && boat >= 1 && boat <= 6) &&
+    Number.isSafeInteger(result.payout) && result.payout > 0 && Array.isArray(result.refunds) &&
+    new Set(result.refunds).size === result.refunds.length &&
+    result.refunds.every(boat => Number.isInteger(boat) && boat >= 1 && boat <= 6 && !result.order.includes(boat));
+}
+
+async function reconcile(date) {
+  const rows = Object.values(day.entries).filter(row => row.selection);
+  if (!rows.length) return;
+  note('公式払戻一覧を取得中');
+  const summary = await api('abc-results', { date });
+  if (summary.date !== date || !summary.regular || !summary.details ||
+      !Number.isFinite(Date.parse(summary.retrievedAt))) throw Error('公式払戻一覧を確認できません。');
+  const updates = {};
+  const pendingDetails = [];
+  const issues = [];
+  for (const row of rows) {
+    const { venue, race } = row;
+    const key = raceKey(venue, race);
+    const regular = summary.regular[key];
+    const old = day.results[key];
+    if (regular && regular.venue === venue && regular.race === race) {
+      const result = { ...regular, status: 'confirmed', refunds: [], retrievedAt: summary.retrievedAt };
+      if (!validResult(result)) throw Error('公式払戻一覧の組番・配当を確認できません。');
+      updates[key] = result;
+    } else if (summary.details[key]?.venue === venue && summary.details[key]?.race === race &&
+        !(old?.status === 'confirmed' && old.refunds.length && !globalThis.ABCDaily.needsResultRefresh(old, Date.now()))) {
+      pendingDetails.push(row);
+    }
+  }
+  if (pendingDetails.length) {
+    Object.assign(day.results, updates);
+    render();
+    note('返還などの確認 ' + pendingDetails.length + 'R');
+  }
+  await pool(pendingDetails, 6, async ({ venue, race }) => {
+    try {
+      const result = await api('result', { date, venue, race });
+      if (result.date !== date || result.venue !== venue || result.race !== race ||
+          !Number.isFinite(Date.parse(result.retrievedAt))) throw Error('結果の日付・場・Rが一致しません。');
+      if (validResult(result) || (result.status === 'unconfirmed' && typeof result.reason === 'string')) {
+        updates[raceKey(venue, race)] = result;
+      } else throw Error('公式結果を確認できません。');
+    } catch (error) {
+      issues.push(raceName(venue, race) + '：' + error.message);
+    }
+  });
+  const warning = await save(date, { results: updates });
+  const confirmed = rows.filter(row => day.results[raceKey(row.venue, row.race)]?.status === 'confirmed').length;
+  note('照合済 ' + confirmed + 'R ／ 結果待ち・未確定 ' + (rows.length - confirmed) + 'R' +
+    (issues.length ? ' ／ 取得失敗 ' + issues.length + 'R' : '') + warning);
+  setIssues(issues);
+}
+
+async function run(action) {
+  if (busy || loading || !dateInput.reportValidity() || !datePattern.test(dateInput.value)) return;
+  busy = true;
+  readId++;
+  setIssues([]);
+  render();
+  try {
+    await action(dateInput.value);
+  } catch (error) {
+    note(error.message || '処理を完了できませんでした。');
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+const requested = new URL(location.href).searchParams.get('date');
+dateInput.value = datePattern.test(requested) ? requested : today();
+if (!dateInput.value) dateInput.value = today();
+dateInput.addEventListener('change', () => loadDate());
+$('abc-group').addEventListener('change', render);
+$('abc-color').addEventListener('change', render);
+$('abc-extract')?.addEventListener('click', () => run(extract));
+$('abc-reconcile').addEventListener('click', () => run(reconcile));
+channel?.addEventListener('message', event => {
+  if (!busy && event.data === dateInput.value) void loadDate(true);
+});
+window.addEventListener('focus', () => { if (!busy) void loadDate(true); });
+void loadDate();

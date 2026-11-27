@@ -27,3 +27,12 @@ export function parseEntry(html:string,stamp:string,venue:string,race:number):En
  if(boats.length!==6||new Set(boats.map(b=>b.lane)).size!==6||new Set(boats.map(b=>b.registration)).size!==6)throw Error('6艇の出走情報が揃っていません。');
  return boats.sort((a,b)=>a.lane-b.lane);
 }
+
+export function entryDeadline(html: string, race: number): string | null {
+ const row = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
+  .find(match => /締切予定時刻/.test(match[1]));
+ if (!row) return null;
+ const cells = [...row[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
+ const value = cells.length === 13 ? text(cells[race][1]) : '';
+ return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null;
+}

@@ -1,2 +1,3 @@
-アプリ外枠の変更対象はindex.htmlの作成側・本日のレースURLだけ。受領ZIPの他15ファイルは無変更で維持。新しい作成Workerを先に配信し、既存boatrace-abc-app Pagesへこのindex.htmlを含む外枠一式を反映する。旧管理・旧分析・SNS・画像・manifest・旧一覧保持処理は変更しない。
-旧版一覧は同じ外枠の ?legacy=1#item-2 から開く。旧結果サイトを同じapp配下のiframeで表示し、既存のホスト保存・ストレージ区画を引き続き使えるようにする。任意の外部URLをクエリから受け付けない。
+外枠は「レース選択」と「本日のレース」を表示します。分類別の日別集計・色別集計は作成Workerの本日のレース画面にあります。
+
+公開時は作成Workerを先に更新し、既存のboatrace-abc-app Pagesへこのindex.htmlを既存の画像・アイコン・manifest・keep-host.jsと一緒に反映します。旧版結果サイトは同じ外枠の `?legacy=1#item-2` で開けます。作成Workerの以前の保存一覧と購入記録は `/creator/legacy-fixed-daily.html` と `/creator/legacy-index.html` から参照できます。

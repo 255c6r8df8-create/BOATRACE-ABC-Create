@@ -152,3 +152,40 @@ export async function fetchVerifiedPdf(stamp: string, venue: string): Promise<Ar
   }
   return data;
 }
+
+export function parsePayoutDay(html: string, stamp: string) {
+  type Race = { venue: string; race: number };
+  type Result = Race & { order: number[]; payout: number };
+  if (!/<title[^>]*>[^<]*払戻金一覧/.test(html)) throw Error("公式払戻一覧の形式を確認できません。");
+
+  const regular: Record<string, Result> = {};
+  const details: Record<string, Race> = {};
+  const cellsByRace = new Map<string, { id: Race; cells: string[] }>();
+  for (const match of html.matchAll(/<td\b[^>]*\bdata-href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/td>/gi)) {
+    const url = new URL(match[1].replaceAll("&amp;", "&"), ORIGIN);
+    if (url.origin !== ORIGIN || url.pathname !== "/owpc/pc/race/raceresult") continue;
+    if (url.searchParams.get("hd") !== stamp) throw Error("公式払戻一覧の日付が一致しません。");
+    const venue = parseVenue(url.searchParams.get("jcd"));
+    const race = parseRace(url.searchParams.get("rno"));
+    const key = venue + ":" + race;
+    if (!cellsByRace.has(key)) cellsByRace.set(key, { id: { venue, race }, cells: [] });
+    cellsByRace.get(key)!.cells.push(match[2]);
+  }
+
+  const published = publishedResultsFromPayoutList(html, stamp);
+  for (const id of published) details[id.venue + ":" + id.race] = id;
+  for (const [key, { id, cells }] of cellsByRace) {
+    details[key] = id;
+    if (cells.length !== 3 || cells.some(cell => /返|同着|不成立|中止/.test(cell))) continue;
+    const [combination, amount, popularity] = cells;
+    const order = [...combination.matchAll(/<span\b[^>]*class=["'][^"']*numberSet1_number[^"']*["'][^>]*>\s*([1-6])\s*<\/span>/gi)].map(m => Number(m[1]));
+    const amounts = [...amount.matchAll(/<span\b[^>]*class=["'][^"']*is-payout2[^"']*["'][^>]*>\s*(?:&yen;|&#165;|¥)\s*([\d,]+)\s*<\/span>/gi)];
+    const rank = popularity.replace(/<[^>]*>/g, "").trim();
+    const payout = Number(amounts[0]?.[1].replaceAll(",", ""));
+    if (order.length !== 3 || new Set(order).size !== 3 || amounts.length !== 1 ||
+        !Number.isSafeInteger(payout) || payout <= 0 || !/^[1-9]\d{0,2}$/.test(rank) || Number(rank) > 120) continue;
+    regular[key] = { ...id, order, payout };
+    delete details[key];
+  }
+  return { regular, details };
+}

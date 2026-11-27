@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { dailyUrl, fetchOfficialHtml, fetchVerifiedPdf, parseDate, parseVenue, publishedResultsFromPayoutList, statusesFromDaily, venuesFromDaily } from '../lib/boatrace.ts';
 
 const root = path.resolve('.'), web = path.join(root, 'public/creator');
-const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(web, 'legacy-index.html'), 'utf8');
 const inline = id => html.match(new RegExp('<script[^>]*id="' + id + '"[^>]*>([\\s\\S]*?)</script>'))?.[1];
 const env = { console, crypto: webcrypto, TextEncoder, TextDecoder, URL, DOMParser: class {}, atob: s => Buffer.from(s, 'base64').toString('binary'), setTimeout, clearTimeout };
 env.globalThis = env; env.window = env; vm.createContext(env);
