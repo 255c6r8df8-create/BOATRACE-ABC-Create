@@ -1,6 +1,6 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
-import { accessDay } from './abc-storage.js?v=20261127-host-storage';
-import { mountRaceCards } from './abc-racecards.js?v=20261128-venues';
+import { accessDay } from './abc-storage.js?v=20261128-results';
+import { mountRaceCards } from './abc-racecards.js?v=20261128-results';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
 const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
@@ -23,7 +23,10 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       <label>開催日<input id="abc-date" type="date" required></label>
       ${extractMode ? '<label>レース<select id="abc-race"><option value="">全レース</option></select></label>' :
         '<label id="abc-card-venue-label" class="abc-card-venue-control">開催場<button id="abc-card-venue" type="button" aria-label="開催一覧を開く" aria-controls="abc-venue-panel" aria-expanded="false" disabled>―</button></label>'}
-      ${extractMode ? '<div class="abc-actions"><button class="primary" id="abc-extract">ABCを抽出</button><button id="abc-reconcile">結果を照合</button></div>' : ''}
+      <div class="abc-actions">
+        ${extractMode ? '<button class="primary" id="abc-extract">ABCを抽出</button>' : ''}
+        <button id="abc-reconcile">${extractMode ? '結果を照合' : '結果照会'}</button>
+      </div>
     </div>
     ${extractMode ? '<details><summary>開催場を指定（未選択は全開催場）</summary><div id="abc-venues" class="abc-venues"></div></details>' : ''}
     <p id="abc-status" role="status" aria-live="polite"></p>
@@ -44,8 +47,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       <div id="abc-card-list"></div>
     </div>
   </section>
-  <div id="abc-summary" hidden>
-    <div class="abc-actions"><button id="abc-reconcile">結果を照合</button></div>`}
+  <div id="abc-summary" hidden>`}
   <section class="panel">
     <h2>ABCレース一覧 <span id="abc-count"></span></h2>
     <div class="abc-filters">
@@ -149,22 +151,29 @@ function render() {
   dateInput.disabled = busy;
   if (raceCards) {
     if (!$('abc-card-panel').hidden) raceCards.updateDate(dateInput.value);
-    raceCards.updateSelections(dateInput.value, day.entries);
+    raceCards.updateSelections(dateInput.value, day);
   }
 
-  const bets = Object.fromEntries(races.map(row => [raceKey(row.venue, row.race),
+  const cancelled = row => day.results[raceKey(row.venue, row.race)]?.status === 'cancelled';
+  const active = races.filter(row => !cancelled(row));
+  const bets = Object.fromEntries(active.map(row => [raceKey(row.venue, row.race),
     row.selection.tickets.map(bet => ({ bet, amount: 100 }))]));
   const resolved = globalThis.ABCDaily.calculate(bets, day.results);
   const outcome = new Map(resolved.rows.map(row => [row.key, row]));
   const group = $('abc-group').value;
   const color = $('abc-color').value;
   const shown = races.filter(row => (!group || row.selection.group === group) && (!color || raceColor(row.race) === color));
-  $('abc-count').textContent = shown.length === races.length ? races.length + 'R' : shown.length + ' / ' + races.length + 'R';
+  const countLabel = rows => {
+    const cancelledCount = rows.filter(cancelled).length;
+    return (rows.length - cancelledCount) + 'R' + (cancelledCount ? '（中止 ' + cancelledCount + 'R）' : '');
+  };
+  $('abc-count').textContent = shown.length === races.length ?
+    countLabel(races) : countLabel(shown) + ' / ' + countLabel(races);
 
   function raceRow(row) {
     const key = raceKey(row.venue, row.race);
     const result = day.results[key];
-    const status = outcome.get(key).status;
+    const status = cancelled(row) ? '中止' : outcome.get(key).status;
     const link = document.createElement('a');
     link.textContent = raceName(row.venue, row.race);
     link.href = row.source;
@@ -185,7 +194,7 @@ function render() {
     const section = document.createElement('section');
     section.className = 'abc-race-group';
     const heading = document.createElement('h3');
-    heading.textContent = label + ' ' + rows.length + 'R';
+    heading.textContent = label + ' ' + countLabel(rows);
     section.append(heading);
     if (rows.length) {
       const scroll = document.createElement('div');
@@ -204,7 +213,7 @@ function render() {
   function totals(labels, keyOf) {
     return table(['区分', '抽出', '照合済', '的中', '的中率', '的中時回収率', '的中払戻', '返還'],
       Object.entries(labels).map(([key, label]) => {
-        const selected = races.filter(row => keyOf(row) === key).map(row => outcome.get(raceKey(row.venue, row.race)));
+        const selected = active.filter(row => keyOf(row) === key).map(row => outcome.get(raceKey(row.venue, row.race)));
         const settled = selected.filter(row => row.status !== '未確定');
         const decided = settled.filter(row => row.active > 0);
         const hits = decided.filter(row => row.hit);
@@ -308,10 +317,7 @@ async function extract(date) {
     for (let race = 1; race <= 12; race++) {
       if (selectedRace && race !== selectedRace) continue;
       const key = raceKey(venue, race);
-      if (status.cancelledFrom && race >= status.cancelledFrom) {
-        changes[key] = null;
-        continue;
-      }
+      if (status.cancelledFrom && race >= status.cancelledFrom) continue;
       const entry = day.entries[key];
       const deadline = entry?.deadline && Date.parse(date + 'T' + entry.deadline + ':00+09:00');
       if (entry && (historical || (deadline && deadline <= now) || Date.parse(entry.retrievedAt) > now - 60_000)) {
@@ -351,8 +357,10 @@ async function extract(date) {
     note('公式出走表を取得中 ' + done + ' / ' + total + 'R');
   });
   const warning = await save(date, { entries: changes });
-  const count = Object.values(day.entries).filter(row => row.selection).length;
-  note('ABC抽出 ' + count + 'R' + (reused ? ' ／ 出走表再利用 ' + reused + 'R' : '') +
+  const selected = Object.values(day.entries).filter(row => row.selection);
+  const cancelled = selected.filter(row => day.results[raceKey(row.venue, row.race)]?.status === 'cancelled').length;
+  note('ABC抽出 ' + (selected.length - cancelled) + 'R' + (cancelled ? ' ／ 中止 ' + cancelled + 'R' : '') +
+    (reused ? ' ／ 出走表再利用 ' + reused + 'R' : '') +
     (issues.length ? ' ／ 確認できなかった項目 ' + issues.length + '件' : '') + warning);
   setIssues(issues);
 }
@@ -369,48 +377,53 @@ function validResult(result) {
 async function reconcile(date) {
   const rows = Object.values(day.entries).filter(row => row.selection);
   if (!rows.length) return;
-  note('公式払戻一覧を取得中');
-  const summary = await api('abc-results', { date });
+  note('公式結果一覧と払戻を取得中');
+  const venues = [...new Set(rows.map(row => row.venue))].sort().join(',');
+  const summary = await api('abc-results', { date, venues });
   if (summary.date !== date || !summary.regular || !summary.details ||
       !Number.isFinite(Date.parse(summary.retrievedAt))) throw Error('公式払戻一覧を確認できません。');
   const updates = {};
   const pendingDetails = [];
-  const issues = [];
+  const issues = (summary.unavailableVenues || []).map(venue => venueName(venue) + '：公式結果一覧を確認できませんでした。');
+  if (summary.payoutUnavailable) issues.push('公式払戻一覧を確認できませんでした。');
   for (const row of rows) {
     const { venue, race } = row;
     const key = raceKey(venue, race);
     const regular = summary.regular[key];
+    const cancellation = summary.cancelled?.[key];
     const old = day.results[key];
     if (regular && regular.venue === venue && regular.race === race) {
       const result = { ...regular, status: 'confirmed', refunds: [], retrievedAt: summary.retrievedAt };
       if (!validResult(result)) throw Error('公式払戻一覧の組番・配当を確認できません。');
       updates[key] = result;
+    } else if (cancellation?.venue === venue && cancellation.race === race) {
+      updates[key] = { ...cancellation, date, status: 'cancelled', retrievedAt: summary.retrievedAt };
     } else if (summary.details[key]?.venue === venue && summary.details[key]?.race === race &&
-        !(old?.status === 'confirmed' && old.refunds.length && !globalThis.ABCDaily.needsResultRefresh(old, Date.now()))) {
+        old?.status !== 'cancelled' &&
+        !(old?.status === 'confirmed' && old.refunds?.length && !globalThis.ABCDaily.needsResultRefresh(old, Date.now()))) {
       pendingDetails.push(row);
     }
   }
-  if (pendingDetails.length) {
-    Object.assign(day.results, updates);
-    render();
-    note('返還などの確認 ' + pendingDetails.length + 'R');
-  }
+  if (pendingDetails.length) note('返還などの確認 ' + pendingDetails.length + 'R');
   await pool(pendingDetails, 6, async ({ venue, race }) => {
     try {
       const result = await api('result', { date, venue, race });
       if (result.date !== date || result.venue !== venue || result.race !== race ||
           !Number.isFinite(Date.parse(result.retrievedAt))) throw Error('結果の日付・場・Rが一致しません。');
-      if (validResult(result) || (result.status === 'unconfirmed' && typeof result.reason === 'string')) {
+      if (validResult(result)) {
         updates[raceKey(venue, race)] = result;
-      } else throw Error('公式結果を確認できません。');
+      } else if (result.status !== 'unconfirmed' || typeof result.reason !== 'string') {
+        throw Error('公式結果を確認できません。');
+      }
     } catch (error) {
       issues.push(raceName(venue, race) + '：' + error.message);
     }
   });
   const warning = await save(date, { results: updates });
   const confirmed = rows.filter(row => day.results[raceKey(row.venue, row.race)]?.status === 'confirmed').length;
-  note('照合済 ' + confirmed + 'R ／ 結果待ち・未確定 ' + (rows.length - confirmed) + 'R' +
-    (issues.length ? ' ／ 取得失敗 ' + issues.length + 'R' : '') + warning);
+  const cancelled = rows.filter(row => day.results[raceKey(row.venue, row.race)]?.status === 'cancelled').length;
+  note('照合済 ' + confirmed + 'R ／ 中止 ' + cancelled + 'R ／ 結果待ち・未確定 ' + (rows.length - confirmed - cancelled) + 'R' +
+    (issues.length ? ' ／ 確認できなかった項目 ' + issues.length + '件' : '') + warning);
   setIssues(issues);
 }
 
