@@ -1,6 +1,6 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261127-host-storage';
-import { mountRaceCards } from './abc-racecards.js?v=20261128-racecards';
+import { mountRaceCards } from './abc-racecards.js?v=20261128-venues';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
 const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
@@ -22,7 +22,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <div class="abc-controls">
       <label>開催日<input id="abc-date" type="date" required></label>
       ${extractMode ? '<label>レース<select id="abc-race"><option value="">全レース</option></select></label>' :
-        '<label id="abc-card-venue-label">開催場<select id="abc-card-venue" disabled></select></label>'}
+        '<label id="abc-card-venue-label" class="abc-card-venue-control">開催場<button id="abc-card-venue" type="button" aria-label="開催一覧を開く" aria-controls="abc-venue-panel" aria-expanded="false" disabled>―</button></label>'}
       ${extractMode ? '<div class="abc-actions"><button class="primary" id="abc-extract">ABCを抽出</button><button id="abc-reconcile">結果を照合</button></div>' : ''}
     </div>
     ${extractMode ? '<details><summary>開催場を指定（未選択は全開催場）</summary><div id="abc-venues" class="abc-venues"></div></details>' : ''}
@@ -34,9 +34,15 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <button id="abc-view-summary" type="button" aria-pressed="false" aria-controls="abc-summary">集計</button>
   </div>
   <section id="abc-card-panel" aria-label="出走表">
-    <p id="abc-card-status" role="status"></p>
-    <button id="abc-card-retry" type="button" hidden>出走表を再取得</button>
-    <div id="abc-card-list"></div>
+    <section id="abc-venue-panel" aria-labelledby="abc-venue-heading" hidden>
+      <h2 id="abc-venue-heading">開催一覧</h2>
+      <div id="abc-venue-grid"></div>
+    </section>
+    <div id="abc-card-content">
+      <p id="abc-card-status" role="status"></p>
+      <button id="abc-card-retry" type="button" hidden>出走表を再取得</button>
+      <div id="abc-card-list"></div>
+    </div>
   </section>
   <div id="abc-summary" hidden>
     <div class="abc-actions"><button id="abc-reconcile">結果を照合</button></div>`}
@@ -63,7 +69,10 @@ let readId = 0;
 let loading = false;
 
 const raceCards = extractMode ? null : mountRaceCards({
-  venueSelect: $('abc-card-venue'),
+  venueButton: $('abc-card-venue'),
+  venuePanel: $('abc-venue-panel'),
+  venueGrid: $('abc-venue-grid'),
+  raceContent: $('abc-card-content'),
   status: $('abc-card-status'),
   retry: $('abc-card-retry'),
   list: $('abc-card-list'),

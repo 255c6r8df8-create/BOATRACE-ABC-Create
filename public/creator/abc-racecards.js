@@ -13,9 +13,10 @@ function element(tag, className, text) {
   return node;
 }
 
-export function mountRaceCards({ venueSelect, status, retry, list, api, venueName, table }) {
+export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent, status, retry, list, api, venueName, table }) {
   let date = '';
   let schedule;
+  let selectedVenue;
   let entries = {};
   let request = 0;
   let retryAction;
@@ -77,7 +78,7 @@ export function mountRaceCards({ venueSelect, status, retry, list, api, venueNam
 
   async function loadVenue() {
     const current = ++request;
-    const venue = venueSelect.value;
+    const venue = selectedVenue;
     const day = date;
     const raceStatus = schedule.statuses.find(row => row.venue === venue);
     const wanted = raceNumbers.filter(race => !raceStatus?.cancelledFrom || race < raceStatus.cancelledFrom);
@@ -119,9 +120,11 @@ export function mountRaceCards({ venueSelect, status, retry, list, api, venueNam
       if (response.date !== day || !Array.isArray(response.venues) || !Array.isArray(response.statuses) ||
           response.venues.some(venue => !venueName(venue))) throw Error('開催情報が不正です。');
       schedule = response;
-      venueSelect.replaceChildren(...schedule.venues.map(venue => new Option(venueName(venue), venue)));
-      venueSelect.disabled = !schedule.venues.length;
-      if (venueSelect.disabled) setMessage('この日の開催場はありません。');
+      selectedVenue = schedule.venues[0];
+      venueButton.disabled = !selectedVenue;
+      updateVenueButton();
+      venueGrid.replaceChildren(...schedule.venues.map(venueTile));
+      if (!selectedVenue) setMessage('この日の開催場はありません。');
       else void loadVenue();
     } catch {
       if (current === request) setMessage('開催場を取得できませんでした。', loadSchedule);
@@ -134,14 +137,62 @@ export function mountRaceCards({ venueSelect, status, retry, list, api, venueNam
     request++;
     cache.clear();
     badges.clear();
-    venueSelect.replaceChildren();
-    venueSelect.disabled = true;
+    schedule = undefined;
+    selectedVenue = undefined;
+    venueGrid.replaceChildren();
+    updateVenueButton();
+    venueButton.disabled = true;
+    toggleVenueList(false);
     list.replaceChildren();
     if (/^20\d\d-\d\d-\d\d$/.test(date)) void loadSchedule();
     else setMessage('開催日を選んでください。');
   }
 
-  venueSelect.addEventListener('change', () => void loadVenue());
+  function updateVenueButton() {
+    const name = selectedVenue ? venueName(selectedVenue) : '';
+    venueButton.textContent = name || '―';
+    venueButton.setAttribute('aria-label', name ? '開催場 ' + name + '。開催一覧' : '開催一覧');
+  }
+
+  function toggleVenueList(open) {
+    venuePanel.hidden = !open;
+    raceContent.hidden = open;
+    venueButton.setAttribute('aria-expanded', String(open));
+  }
+
+  function venueTile(venue) {
+    const tile = element('button', 'abc-venue-tile', venueName(venue));
+    tile.type = 'button';
+    tile.dataset.venue = venue;
+    tile.setAttribute('aria-pressed', String(venue === selectedVenue));
+    const cancellation = schedule.statuses.find(row => row.venue === venue)?.cancelledFrom;
+    if (cancellation) {
+      tile.append(element('span', 'abc-venue-note', cancellation === 1 ? '開催中止' : cancellation + 'R以降中止'));
+    }
+    tile.addEventListener('click', () => {
+      const changed = venue !== selectedVenue;
+      selectedVenue = venue;
+      updateVenueButton();
+      for (const option of venueGrid.children) {
+        option.setAttribute('aria-pressed', String(option.dataset.venue === venue));
+      }
+      toggleVenueList(false);
+      venueButton.focus();
+      if (changed) void loadVenue();
+    });
+    return tile;
+  }
+
+  venueButton.addEventListener('click', () => {
+    const open = venuePanel.hidden;
+    toggleVenueList(open);
+    if (open) venueGrid.querySelector('[aria-pressed="true"]')?.focus();
+  });
+  venuePanel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    toggleVenueList(false);
+    venueButton.focus();
+  });
   retry.addEventListener('click', () => void retryAction?.());
   return { updateDate, updateSelections };
 }
