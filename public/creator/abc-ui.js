@@ -1,5 +1,6 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261127-host-storage';
+import { mountRaceCards } from './abc-racecards.js?v=20261128-racecards';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
 const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
@@ -20,16 +21,25 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
   <section class="panel">
     <div class="abc-controls">
       <label>開催日<input id="abc-date" type="date" required></label>
-      ${extractMode ? '<label>レース<select id="abc-race"><option value="">全レース</option></select></label>' : ''}
-      <div class="abc-actions">
-        ${extractMode ? '<button class="primary" id="abc-extract">ABCを抽出</button>' : ''}
-        <button id="abc-reconcile">結果を照合</button>
-      </div>
+      ${extractMode ? '<label>レース<select id="abc-race"><option value="">全レース</option></select></label>' :
+        '<label id="abc-card-venue-label">開催場<select id="abc-card-venue" disabled></select></label>'}
+      ${extractMode ? '<div class="abc-actions"><button class="primary" id="abc-extract">ABCを抽出</button><button id="abc-reconcile">結果を照合</button></div>' : ''}
     </div>
     ${extractMode ? '<details><summary>開催場を指定（未選択は全開催場）</summary><div id="abc-venues" class="abc-venues"></div></details>' : ''}
     <p id="abc-status" role="status" aria-live="polite"></p>
     <details id="abc-issues" hidden><summary>取得できなかったレース</summary><ul></ul></details>
   </section>
+  ${extractMode ? '' : `<div class="abc-view-switch" role="group" aria-label="表示内容">
+    <button id="abc-view-card" type="button" aria-pressed="true" aria-controls="abc-card-panel">出走表</button>
+    <button id="abc-view-summary" type="button" aria-pressed="false" aria-controls="abc-summary">集計</button>
+  </div>
+  <section id="abc-card-panel" aria-label="出走表">
+    <p id="abc-card-status" role="status"></p>
+    <button id="abc-card-retry" type="button" hidden>出走表を再取得</button>
+    <div id="abc-card-list"></div>
+  </section>
+  <div id="abc-summary" hidden>
+    <div class="abc-actions"><button id="abc-reconcile">結果を照合</button></div>`}
   <section class="panel">
     <h2>ABCレース一覧 <span id="abc-count"></span></h2>
     <div class="abc-filters">
@@ -41,7 +51,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
   <section id="category-totals" class="panel"><h2>ABCの日別集計</h2><div id="abc-daily-totals" class="abc-table-wrap"></div></section>
   <section id="color-totals" class="panel"><h2>色別集計</h2><div id="abc-color-totals" class="abc-table-wrap"></div>
     <p class="abc-muted">各買い目を1点100円とした集計です。的中率は照合済みの有効レースで計算します。</p>
-  </section>`;
+  </section>${extractMode ? '' : '</div>'}`;
 
 const $ = id => document.getElementById(id);
 const dateInput = $('abc-date');
@@ -51,6 +61,29 @@ let day = emptyDay();
 let busy = false;
 let readId = 0;
 let loading = false;
+
+const raceCards = extractMode ? null : mountRaceCards({
+  venueSelect: $('abc-card-venue'),
+  status: $('abc-card-status'),
+  retry: $('abc-card-retry'),
+  list: $('abc-card-list'),
+  api,
+  venueName,
+  table,
+});
+
+if (raceCards) {
+  const showSummary = summary => {
+    $('abc-view-card').setAttribute('aria-pressed', String(!summary));
+    $('abc-view-summary').setAttribute('aria-pressed', String(summary));
+    $('abc-card-panel').hidden = summary;
+    $('abc-card-venue-label').hidden = summary;
+    $('abc-summary').hidden = !summary;
+    if (!summary) raceCards.updateDate(dateInput.value);
+  };
+  $('abc-view-card').addEventListener('click', () => showSummary(false));
+  $('abc-view-summary').addEventListener('click', () => showSummary(true));
+}
 
 if (extractMode) {
   for (let race = 1; race <= 12; race++) $('abc-race').add(new Option(race + 'R', String(race)));
@@ -105,6 +138,10 @@ function render() {
   if ($('abc-extract')) $('abc-extract').disabled = busy || loading;
   $('abc-reconcile').disabled = busy || loading || !races.length;
   dateInput.disabled = busy;
+  if (raceCards) {
+    if (!$('abc-card-panel').hidden) raceCards.updateDate(dateInput.value);
+    raceCards.updateSelections(dateInput.value, day.entries);
+  }
 
   const bets = Object.fromEntries(races.map(row => [raceKey(row.venue, row.race),
     row.selection.tickets.map(bet => ({ bet, amount: 100 }))]));
