@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cancelledRacesFromResultList, parsePayoutDay, statusesFromDaily, venuesFromDaily } from '../lib/boatrace.ts';
+import { cancelledRacesFromResultList, deadlinesFromVenueListing, parsePayoutDay, statusesFromDaily, venuesFromDaily } from '../lib/boatrace.ts';
 
 const stamp = '20261125';
 const resultUrl = (race, date = stamp) => '/owpc/pc/race/raceresult?rno=' + race + '&jcd=05&hd=' + date;
@@ -43,6 +43,16 @@ test('the daily schedule recognizes full-day cancellation and postponement in of
   const statuses = statusesFromDaily(html, stamp, venuesFromDaily(html, stamp));
   assert.deepEqual(statuses.map(({ venue, cancelledFrom, blocked }) => [venue, cancelledFrom, blocked]),
     [['15', 1, false], ['18', 7, false], ['20', 1, false], ['23', null, true], ['24', 1, false]]);
+});
+
+test('venue race lists supply deadlines for the matching date and venue', () => {
+  const raceRow = (race, time, venue = '14', date = stamp) => '<tr><td><a href="/owpc/pc/race/racelist?rno=' +
+    race + '&amp;jcd=' + venue + '&amp;hd=' + date + '">' + race + 'R</a></td><td>' + time + '</td></tr>';
+  const listing = rows => '<title>レース一覧｜BOAT RACE</title><table>' + rows + '</table>';
+  const html = listing(raceRow(1, '08:35') + raceRow(4, '09:55') +
+    raceRow(5, '10:30', '13') + raceRow(6, '11:05', '14', '20261126') + raceRow(7, '中止'));
+  assert.deepEqual(deadlinesFromVenueListing(html, stamp, '14'), { 1: '08:35', 4: '09:55' });
+  assert.throws(() => deadlinesFromVenueListing(listing(raceRow(4, '09:55') + raceRow(4, '10:05')), stamp, '14'), /一致/);
 });
 
 test('the official venue list identifies only explicit cancellations for the requested date and venue', () => {

@@ -26,6 +26,29 @@ export function dailyUrl(stamp: string): string {
 export function listingUrl(stamp: string, venue: string): string {
   return `${ORIGIN}/owpc/pc/race/raceindex?jcd=${venue}&hd=${stamp}`;
 }
+
+export function deadlinesFromVenueListing(html: string, stamp: string, venue: string): Record<number, string> {
+  if (!/<title[^>]*>[^<]*レース一覧/.test(html)) throw Error("公式レース一覧の形式を確認できません。");
+  const deadlines: Record<number, string> = {};
+  for (const [, row] of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const [number, time] = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(match => match[1]);
+    const match = number?.match(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (!match || !time) continue;
+    const label = officialCellText(match[2]).match(/^(1[0-2]|[1-9])R$/);
+    if (!label) continue;
+    const url = new URL(match[1].replaceAll("&amp;", "&"), ORIGIN);
+    if (url.origin !== ORIGIN || url.pathname !== "/owpc/pc/race/racelist" ||
+        url.searchParams.get("hd") !== stamp || url.searchParams.get("jcd") !== venue ||
+        url.searchParams.get("rno") !== label[1]) continue;
+    const race = Number(label[1]);
+    const value = officialCellText(time);
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) continue;
+    if (deadlines[race] && deadlines[race] !== value) throw Error("公式の締切予定が一致しません。");
+    deadlines[race] = value;
+  }
+  if (!Object.keys(deadlines).length) throw Error("公式の締切予定を確認できません。");
+  return deadlines;
+}
 export function pdfUrl(stamp: string, venue: string): string {
   return `${ORIGIN}/syussoupdf/${stamp.slice(0, 4)}/pb${venue}${stamp.slice(4)}.pdf`;
 }

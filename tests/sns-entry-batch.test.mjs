@@ -3,14 +3,15 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-function loadModule(path,require) {
+function loadModule(path,require,globals={}) {
   const module={exports:{}};
   const text=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-  vm.runInNewContext(text,{module,exports:module.exports,require,URL,Response,Error});
+  vm.runInNewContext(text,{module,exports:module.exports,require,URL,URLSearchParams,Response,Error,...globals});
   return module.exports;
 }
 const official=loadModule('lib/boatrace.ts');
 const attempts=[];
+const caches={};
 let active=0,peak=0;
 const route=loadModule('app/api/sns-entry/route.ts',id=>id.endsWith('boatrace')?{
   ...official,
@@ -22,7 +23,7 @@ const route=loadModule('app/api/sns-entry/route.ts',id=>id.endsWith('boatrace')?
     if(new URL(source).searchParams.get('rno')==='2')throw Error('temporary upstream error');
     return source;
   }
-}:{entryDeadline:()=>null,parseEntry:(source,stamp,venue,race)=>[{source,stamp,venue,race}]});
+}:{entryDeadline:()=>null,parseEntry:(source,stamp,venue,race)=>[{source,stamp,venue,race,lane:1,nationalTwo:'42.11'}]},{caches});
 const get=query=>route.GET(new Request('https://example.org/api/sns-entry?date=2026-11-26&venue=17&'+query));
 const batch=await get('races=1,2,3,4,5,6,7,8,9,10,11,12');
 assert.equal(batch.status,200);
@@ -45,3 +46,16 @@ assert.equal(entry.schema,1);
 assert.equal(entry.race,1);
 assert.equal(entry.source,body.entries[0].source);
 assert.equal((await get('race=2')).status,422);
+
+const responses=new Map();
+caches.default={
+  async match(key){return responses.get(key)?.clone();},
+  async put(key,response){responses.set(key,response.clone());},
+};
+const before=attempts.length;
+assert.equal((await get('races=1,2&view=abc')).status,200);
+const cached=await (await get('race=1')).json();
+assert.equal(cached.boats[0].source,entry.source);
+assert.equal(attempts.length,before+2);
+await get('race=2');
+assert.equal(attempts.length,before+3);

@@ -41,6 +41,7 @@
 #abc-card-status:empty { display: none; }
 #abc-card-status { margin: 0 0 .6rem; color: var(--subtle); }
 #abc-card-retry { margin: 0 0 .7rem; }
+#abc-next-race { margin: 0 0 .7rem; padding: .45rem .65rem; border-color: var(--accent); color: var(--accent); }
 
 .abc-entry-card {
   margin: 0 0 1rem;
@@ -138,17 +139,19 @@
 #abc-venue-panel { margin: 0; }
 #abc-venue-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .5rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .35rem;
 }
 #abc-venue-grid .abc-venue-tile {
   margin: 0;
-  min-height: 3rem;
-  padding: .45rem .25rem;
+  min-width: 0;
+  min-height: 3.1rem;
+  padding: .35rem .1rem;
+  font-size: clamp(.77rem, 3.5vw, .95rem);
   white-space: normal;
-  overflow-wrap: anywhere;
   background: var(--surface);
 }
+#abc-venue-grid .abc-venue-tile:disabled { opacity: 1; background: #e9eef1; color: #4d5f6e; }
 #abc-venue-grid .abc-venue-tile[aria-pressed="true"] {
   border-color: var(--accent);
   background: #d8f2ed;
@@ -157,7 +160,7 @@
 .abc-venue-tile .abc-venue-note {
   display: block;
   color: var(--subtle);
-  font-size: .7rem;
+  font-size: clamp(.55rem, 2.45vw, .7rem);
   font-weight: 500;
 }
 

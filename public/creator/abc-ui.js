@@ -1,6 +1,6 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261128-results';
-import { mountRaceCards } from './abc-racecards.js?v=20261128-results';
+import { mountRaceCards } from './abc-racecards.js?v=20261129-fast-races';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
 const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
@@ -42,6 +42,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       <div id="abc-venue-grid"></div>
     </section>
     <div id="abc-card-content">
+      <button id="abc-next-race" type="button" hidden></button>
       <p id="abc-card-status" role="status"></p>
       <button id="abc-card-retry" type="button" hidden>出走表を再取得</button>
       <div id="abc-card-list"></div>
@@ -79,6 +80,7 @@ const raceCards = extractMode ? null : mountRaceCards({
   status: $('abc-card-status'),
   retry: $('abc-card-retry'),
   list: $('abc-card-list'),
+  nextRace: $('abc-next-race'),
   api,
   venueName,
   table,
