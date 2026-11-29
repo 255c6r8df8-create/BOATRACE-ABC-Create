@@ -2,6 +2,8 @@ const raceNumbers = Array.from({ length: 12 }, (_, index) => index + 1);
 const officialOrigin = 'https://www.boatrace.jp';
 const venueCodes = Array.from({ length: 24 }, (_, index) => String(index + 1).padStart(2, '0'));
 const cachePrefix = 'BOATRACE_RACECARDS_V1|';
+const scheduleCachePrefix = 'BOATRACE_VENUE_SCHEDULE_V1|';
+const scheduleRefreshAfter = 45_000;
 const cacheLifetime = 3 * 86_400_000;
 const gradeBadges = new Set(['SG', 'PG1', 'G1', 'G2', 'G3', '一般']);
 const sessionMarks = new Map([
@@ -22,6 +24,26 @@ const todayJapan = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slic
 const validEntry = (entry, date, venue, race) =>
   entry?.date === date && entry.venue === venue && entry.race === race &&
   entry.source === officialEntry(date, venue, race) && Array.isArray(entry.boats) && entry.boats.length === 6;
+
+function validSchedule(schedule, date) {
+  return schedule?.date === date && Array.isArray(schedule.venues) &&
+    schedule.venues.every(venue => venueCodes.includes(venue)) && Array.isArray(schedule.statuses);
+}
+
+function readSchedule(date) {
+  try {
+    const key = scheduleCachePrefix + date;
+    const stored = JSON.parse(localStorage.getItem(key));
+    if (validSchedule(stored?.schedule, date) && Date.now() - stored.savedAt < cacheLifetime) return stored.schedule;
+    localStorage.removeItem(key);
+  } catch {}
+}
+
+function storeSchedule(schedule) {
+  try {
+    localStorage.setItem(scheduleCachePrefix + schedule.date, JSON.stringify({ schedule, savedAt: Date.now() }));
+  } catch {}
+}
 
 function readCache(date, venue) {
   const key = cachePrefix + date + '|' + venue;
@@ -45,6 +67,10 @@ function pruneCache() {
   try {
     for (let index = localStorage.length - 1; index >= 0; index--) {
       const key = localStorage.key(index);
+      if (key?.startsWith(scheduleCachePrefix)) {
+        readSchedule(key.slice(scheduleCachePrefix.length));
+        continue;
+      }
       if (!key?.startsWith(cachePrefix)) continue;
       const parts = key.slice(cachePrefix.length).split('|');
       readCache(parts[0], parts[1]);
@@ -64,14 +90,15 @@ function element(tag, className, text) {
   return node;
 }
 
-export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent, status, retry, list, nextRace, api, venueName, table }) {
+export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus, venueRetry, raceContent, status, retry, list, nextRace, api, venueName, table }) {
   let date = '';
   let schedule;
   let selectedVenue;
   let snapshot = { entries: {}, results: {} };
   let snapshotDate = '';
   let activeView;
-  let request = 0;
+  let scheduleRequest;
+  let scheduleCheckedAt = 0;
   let retryAction;
   const cache = new Map();
   const cards = new Map();
@@ -248,13 +275,14 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
 
   function loadVenue() {
     const venue = selectedVenue;
-    const raceStatus = schedule.statuses.find(row => row.venue === venue);
+    const cancelledFrom = schedule.statuses.find(row => row.venue === venue)?.cancelledFrom;
     let view = cache.get(venue);
-    if (!view) {
+    if (!view || view.cancelledFrom !== cancelledFrom) {
       const saved = readCache(date, venue);
       view = {
         date, venue,
-        wanted: raceNumbers.filter(race => !raceStatus?.cancelledFrom || race < raceStatus.cancelledFrom),
+        cancelledFrom,
+        wanted: raceNumbers.filter(race => !cancelledFrom || race < cancelledFrom),
         entries: new Map((Array.isArray(saved.entries) ? saved.entries : [])
           .filter(entry => validEntry(entry, date, venue, entry?.race)).map(entry => [entry.race, entry])),
         deadlines: saved.deadlines || {},
@@ -285,49 +313,91 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
     updateSelections(snapshotDate, snapshot);
   }
 
+  function showSchedule(response) {
+    const previous = schedule;
+    schedule = response;
+    const focusedVenue = venueGrid.contains(document.activeElement) ? document.activeElement.dataset.venue : null;
+    const wasSelected = selectedVenue;
+    if (selectedVenue && !response.venues.includes(selectedVenue)) {
+      selectedVenue = undefined;
+      activeView = undefined;
+      updateNextRace();
+      toggleVenueList(true);
+    }
+    venueGrid.replaceChildren(...venueCodes.map(venueTile));
+    if (focusedVenue) refocusVenue(focusedVenue);
+    venueButton.disabled = false;
+    updateVenueButton();
+    if (!venuePanel.hidden) return;
+    const cancelledBefore = previous?.statuses.find(row => row.venue === wasSelected)?.cancelledFrom;
+    const cancelledNow = response.statuses.find(row => row.venue === selectedVenue)?.cancelledFrom;
+    if (selectedVenue && cancelledBefore !== cancelledNow) loadVenue();
+  }
+
+  function refocusVenue(venue) {
+    venueGrid.querySelector('[data-venue="' + venue + '"]:not(:disabled)')?.focus({ preventScroll: true });
+  }
+
   async function loadSchedule() {
+    if (scheduleRequest || !/^20\d\d-\d\d-\d\d$/.test(date)) return;
     const day = date;
-    const current = ++request;
-    setMessage('開催場を取得中…');
+    const request = Symbol();
+    scheduleRequest = request;
+    if (!schedule) venueStatus.textContent = '開催情報を確認中…';
+    venueRetry.hidden = true;
     try {
       const response = await api('schedule', { date: day });
-      if (current !== request) return;
-      if (response.date !== day || !Array.isArray(response.venues) || !Array.isArray(response.statuses) ||
-          response.venues.some(venue => !venueName(venue))) throw Error('開催情報が不正です。');
-      schedule = response;
-      selectedVenue = schedule.venues[0];
-      venueButton.disabled = !selectedVenue;
-      updateVenueButton();
-      venueGrid.replaceChildren(...venueCodes.map(venueTile));
-      if (!selectedVenue) setMessage('この日の開催場はありません。');
-      else void loadVenue();
+      if (scheduleRequest !== request) return;
+      if (!validSchedule(response, day)) throw Error('開催情報が不正です。');
+      scheduleCheckedAt = Date.now();
+      storeSchedule(response);
+      showSchedule(response);
+      venueStatus.textContent = response.venues.length ? '' : 'この日の開催場はありません。';
     } catch {
-      if (current === request) setMessage('開催場を取得できませんでした。', loadSchedule);
+      if (scheduleRequest !== request) return;
+      venueStatus.textContent = schedule ? '保存した開催情報を表示中です。' : '開催情報を取得できませんでした。';
+      venueRetry.hidden = false;
+    } finally {
+      if (scheduleRequest === request) scheduleRequest = undefined;
     }
+  }
+
+  function openList() {
+    toggleVenueList(true);
+    if (Date.now() - scheduleCheckedAt >= scheduleRefreshAfter) void loadSchedule();
   }
 
   function updateDate(nextDate) {
     if (nextDate === date) return;
     date = nextDate;
-    request++;
+    scheduleRequest = undefined;
+    scheduleCheckedAt = 0;
     cache.clear();
     cards.clear();
     schedule = undefined;
     activeView = undefined;
     updateNextRace();
     selectedVenue = undefined;
-    venueGrid.replaceChildren();
     updateVenueButton();
-    venueButton.disabled = true;
-    toggleVenueList(false);
+    venueButton.disabled = false;
+    toggleVenueList(true);
     list.replaceChildren();
-    if (/^20\d\d-\d\d-\d\d$/.test(date)) void loadSchedule();
-    else setMessage('開催日を選んでください。');
+    venueRetry.hidden = true;
+    venueStatus.textContent = '';
+    if (!/^20\d\d-\d\d-\d\d$/.test(date)) {
+      venueGrid.replaceChildren();
+      venueStatus.textContent = '開催日を選んでください。';
+      return;
+    }
+    const saved = readSchedule(date);
+    if (saved) showSchedule(saved);
+    else venueGrid.replaceChildren(...venueCodes.map(venueTile));
+    void loadSchedule();
   }
 
   function updateVenueButton() {
     const name = selectedVenue ? venueName(selectedVenue) : '';
-    venueButton.textContent = name || '―';
+    venueButton.textContent = name || '開催一覧';
     venueButton.setAttribute('aria-label', name ? '開催場 ' + name + '。開催一覧' : '開催一覧');
   }
 
@@ -342,10 +412,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
     tile.type = 'button';
     tile.dataset.venue = venue;
     tile.setAttribute('aria-pressed', String(venue === selectedVenue));
-    const meeting = schedule.statuses.find(row => row.venue === venue);
+    const meeting = schedule?.statuses.find(row => row.venue === venue);
     const cancellation = meeting?.cancelledFrom;
-    tile.disabled = !schedule.venues.includes(venue);
-    if (tile.disabled) tile.append(element('span', 'abc-venue-note', '開催なし'));
+    tile.disabled = !schedule?.venues.includes(venue);
+    if (tile.disabled && schedule) tile.append(element('span', 'abc-venue-note', '開催なし'));
     else {
       const badges = element('span', 'abc-venue-badges');
       if (gradeBadges.has(meeting?.grade)) {
@@ -368,7 +438,6 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
       }
     }
     tile.addEventListener('click', () => {
-      const changed = venue !== selectedVenue;
       selectedVenue = venue;
       updateVenueButton();
       for (const option of venueGrid.children) {
@@ -376,21 +445,24 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
       }
       toggleVenueList(false);
       venueButton.focus();
-      if (changed) void loadVenue();
+      loadVenue();
     });
     return tile;
   }
 
   venueButton.addEventListener('click', () => {
     const open = venuePanel.hidden;
-    toggleVenueList(open);
-    if (open) venueGrid.querySelector('[aria-pressed="true"]')?.focus();
+    if (open) {
+      openList();
+      if (selectedVenue) refocusVenue(selectedVenue);
+    } else if (selectedVenue) toggleVenueList(false);
   });
   venuePanel.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || !selectedVenue) return;
     toggleVenueList(false);
     venueButton.focus();
   });
   retry.addEventListener('click', () => void retryAction?.());
-  return { updateDate, updateSelections };
+  venueRetry.addEventListener('click', () => void loadSchedule());
+  return { updateDate, updateSelections, openList };
 }

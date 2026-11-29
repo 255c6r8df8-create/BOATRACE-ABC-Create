@@ -1,6 +1,6 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261128-results';
-import { mountRaceCards } from './abc-racecards.js?v=20261129-meeting-badges';
+import { mountRaceCards } from './abc-racecards.js?v=20261129-venue-first';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
 const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
@@ -22,7 +22,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <div class="abc-controls">
       <label>開催日<input id="abc-date" type="date" required></label>
       ${extractMode ? '<label>レース<select id="abc-race"><option value="">全レース</option></select></label>' :
-        '<label id="abc-card-venue-label" class="abc-card-venue-control">開催場<button id="abc-card-venue" type="button" aria-label="開催一覧を開く" aria-controls="abc-venue-panel" aria-expanded="false" disabled>―</button></label>'}
+        '<label id="abc-card-venue-label" class="abc-card-venue-control">開催場<button id="abc-card-venue" type="button" aria-label="開催一覧を開く" aria-controls="abc-venue-panel" aria-expanded="true">開催一覧</button></label>'}
       <div class="abc-actions">
         ${extractMode ? '<button class="primary" id="abc-extract">ABCを抽出</button>' : ''}
         <button id="abc-reconcile">${extractMode ? '結果を照合' : '結果照会'}</button>
@@ -33,15 +33,17 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <details id="abc-issues" hidden><summary>取得できなかったレース</summary><ul></ul></details>
   </section>
   ${extractMode ? '' : `<div class="abc-view-switch" role="group" aria-label="表示内容">
-    <button id="abc-view-card" type="button" aria-pressed="true" aria-controls="abc-card-panel">出走表</button>
+    <button id="abc-view-card" type="button" aria-pressed="true" aria-controls="abc-card-panel">開催一覧</button>
     <button id="abc-view-summary" type="button" aria-pressed="false" aria-controls="abc-summary">集計</button>
   </div>
   <section id="abc-card-panel" aria-label="出走表">
-    <section id="abc-venue-panel" aria-labelledby="abc-venue-heading" hidden>
+    <section id="abc-venue-panel" aria-labelledby="abc-venue-heading">
       <h2 id="abc-venue-heading">開催一覧</h2>
       <div id="abc-venue-grid"></div>
+      <p id="abc-venue-status" role="status"></p>
+      <button id="abc-venue-retry" type="button" hidden>開催情報を再取得</button>
     </section>
-    <div id="abc-card-content">
+    <div id="abc-card-content" hidden>
       <button id="abc-next-race" type="button" hidden></button>
       <p id="abc-card-status" role="status"></p>
       <button id="abc-card-retry" type="button" hidden>出走表を再取得</button>
@@ -81,6 +83,8 @@ const raceCards = extractMode ? null : mountRaceCards({
   venueButton: $('abc-card-venue'),
   venuePanel: $('abc-venue-panel'),
   venueGrid: $('abc-venue-grid'),
+  venueStatus: $('abc-venue-status'),
+  venueRetry: $('abc-venue-retry'),
   raceContent: $('abc-card-content'),
   status: $('abc-card-status'),
   retry: $('abc-card-retry'),
@@ -99,10 +103,30 @@ if (raceCards) {
     $('abc-card-venue-label').hidden = summary;
     $('abc-summary').hidden = !summary;
     if (summary) checkPendingResults();
-    else raceCards.updateDate(dateInput.value);
+    else {
+      raceCards.updateDate(dateInput.value);
+      raceCards.openList();
+    }
   };
   $('abc-view-card').addEventListener('click', () => showSummary(false));
   $('abc-view-summary').addEventListener('click', () => showSummary(true));
+
+  const returnToVenues = () => {
+    showSummary(false);
+    window.scrollTo(0, 0);
+  };
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) returnToVenues();
+  });
+  if (window.parent !== window && typeof IntersectionObserver === 'function') {
+    let visible;
+    new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && visible === false) returnToVenues();
+        visible = entry.isIntersecting;
+      }
+    }).observe(document.documentElement);
+  }
 
   const columnButtons = $('abc-race-columns').querySelectorAll('button');
   for (const button of columnButtons) {
