@@ -27,8 +27,9 @@ test('management begins on November 27 and separates repeated race numbers on di
   const [first] = dailyRows(firstDate, saved, calculate);
   assert.equal(first[dailyColumns.indexOf('照合状態')], '照合済 1／未確定 0／中止 1');
   assert.equal(first[dailyColumns.indexOf('投資額')], '200円');
+  assert.equal(first[dailyColumns.indexOf('的中時回収率')], '500.0%');
   const [total] = cumulativeRows([...saved, ...next], calculate);
-  for (const [label, value] of [['対象日数', 2], ['確定数', 2], ['的中率', '50.0%'], ['投資額', '300円'], ['収支', '700円']]) {
+  for (const [label, value] of [['対象日数', 2], ['確定数', 2], ['的中率', '50.0%'], ['投資額', '300円'], ['的中時回収率', '500.0%'], ['収支', '700円']]) {
     assert.equal(total[cumulativeColumns.indexOf(label)], value);
   }
 });
@@ -48,6 +49,9 @@ test('the management layout keeps missing analysis fields, pending races, and re
   assert.equal(additionalRows(saved)[2][11], null);
   const cumulative = cumulativeRows(saved, calculate).find(entry => entry[0] === 'C');
   assert.equal(cumulative[cumulativeColumns.indexOf('払戻額')], '1,100円');
+  assert.equal(cumulative[cumulativeColumns.indexOf('的中時回収率')], '500.0%', 'Refund amounts are not part of the hit payout');
+  const pending = cumulativeRows(saved, calculate).find(entry => entry[0] === 'B');
+  assert.equal(pending[cumulativeColumns.indexOf('的中時回収率')], '―');
   assert.equal(cumulative[cumulativeColumns.indexOf('収支')], '900円');
   assert.equal(readFileSync(new URL('../docs/app-wrapper/management-daily.js', import.meta.url), 'utf8'), sharedCalculator);
 });

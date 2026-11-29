@@ -1,4 +1,4 @@
-import { additionalColumns, additionalRows, cumulativeColumns, cumulativeRows, dailyColumns, dailyRows, firstDate, recordsForDay } from './abc-management.mjs?v=20261129';
+import { additionalColumns, additionalRows, cumulativeColumns, cumulativeRows, dailyColumns, dailyRows, firstDate, recordsForDay } from './abc-management.mjs?v=20261129-hit-return';
 import { mergeDailyRecords, syncEndpoint, syncKeyName } from './abc-sync-data.mjs?v=20261129-management';
 
 const get = id => document.getElementById(id);

@@ -6,12 +6,12 @@ const yen = value => value.toLocaleString('ja-JP') + '円';
 const pct = (number, total) => total ? (number / total * 100).toFixed(1) + '%' : '―';
 const na = '未算出';
 export const dailyColumns = [
-  '日付', '集計表', '区分', 'レース数', '確定数', '的中数', '的中率', '投資額', '的中払戻', '回収率', '収支',
+  '日付', '集計表', '区分', 'レース数', '確定数', '的中数', '的中率', '投資額', '的中払戻', '的中時回収率', '収支',
   '1着', '2着', '3着以下', '1着率', '2着以内', '2着以内率', '対象数', '予定投資', '確定投資',
   '結果確定数', '配当確認数', '公式配当合計', '平均配当', '回数', '対象R', '確定R', '的中R', '照合状態',
 ];
 export const cumulativeColumns = [
-  '区分', '対象日数', 'レース数', '確定数', '的中数', '的中率', '投資額', '払戻額', '回収率', '収支', '備考',
+  '区分', '対象日数', 'レース数', '確定数', '的中数', '的中率', '投資額', '払戻額', '的中時回収率', '収支', '備考',
 ];
 export const additionalColumns = [
   '日付', '締切', '場', 'R', 'ABC', '固定色', '6艇数値照合', '結果照合', '未記入・保留理由',
@@ -46,16 +46,19 @@ function report(rows, calculate) {
 }
 
 function measures(stats) {
+  const hits = stats.rows.filter(row => row.hit);
+  const hitPayout = hits.reduce((sum, row) => sum + row.winningPayout, 0);
+  const hitStake = hits.reduce((sum, row) => sum + row.spent, 0);
   return {
     レース数: stats.purchaseRaces, 確定数: stats.confirmedRaces, 的中数: stats.hitRaces,
     的中率: pct(stats.hitRaces, stats.decidedRaces), 投資額: yen(stats.spent),
-    的中払戻: yen(stats.winningPayout), 回収率: pct(stats.returned, stats.spent), 収支: yen(stats.balance),
+    的中払戻: yen(stats.winningPayout), 的中時回収率: pct(hitPayout, hitStake), 収支: yen(stats.balance),
   };
 }
 
 const unknown = fields => Object.fromEntries(fields.map(field => [field, na]));
-const amounts = ['レース数', '確定数', '的中数', '的中率', '投資額', '的中払戻', '回収率', '収支'];
-const independent = ['対象R', '確定R', '的中R', '的中率', '予定投資', '確定投資', '的中払戻', '回収率', '収支'];
+const amounts = ['レース数', '確定数', '的中数', '的中率', '投資額', '的中払戻', '的中時回収率', '収支'];
+const independent = ['対象R', '確定R', '的中R', '的中率', '予定投資', '確定投資', '的中払戻', '的中時回収率', '収支'];
 
 export function dailyRows(date, rows, calculate) {
   if (!rows.length) return [];
@@ -90,7 +93,7 @@ export function dailyRows(date, rows, calculate) {
       }, '照合済 ' + decided.length));
       list.push(empty('A丸印艇検証', '', ['確定数', '1着', '2着', '3着以下', '2着以内', '2着以内率']));
     }
-    if (group === 'B') list.push(empty('A・B共通狙い集計', '', ['対象数', '確定数', '的中数', '的中率', '予定投資', '確定投資', '的中払戻', '回収率', '収支']));
+    if (group === 'B') list.push(empty('A・B共通狙い集計', '', ['対象数', '確定数', '的中数', '的中率', '予定投資', '確定投資', '的中払戻', '的中時回収率', '収支']));
     if (group === 'C') {
       const payouts = selected.filter(({ result }) => result?.status === 'confirmed' && Number.isFinite(result.payout));
       const paid = payouts.reduce((sum, { result }) => sum + result.payout, 0);
@@ -119,9 +122,9 @@ export function cumulativeRows(rows, calculate) {
   return [...groups, '全体'].map(group => {
     const selected = rows.filter(({ row }) => group === '全体' || row.selection.group === group);
     const stats = report(selected, calculate);
-    const { レース数, 確定数, 的中数, 的中率, 投資額, 回収率, 収支 } = measures(stats);
+    const { レース数, 確定数, 的中数, 的中率, 投資額, 的中時回収率, 収支 } = measures(stats);
     return [group, new Set(selected.map(({ date }) => date)).size, レース数, 確定数, 的中数, 的中率, 投資額,
-      yen(stats.returned), 回収率, 収支, 'ABC買い目・1点100円'];
+      yen(stats.returned), 的中時回収率, 収支, 'ABC買い目・1点100円'];
   });
 }
 
