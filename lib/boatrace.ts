@@ -171,8 +171,26 @@ export function venuesFromDaily(html: string, stamp: string): string[] {
   return [...venues].sort();
 }
 
+const meetingSessions = new Set(["morning", "summer", "nighter", "midnight"]);
+
+function meetingDetails(row: string) {
+  const classes = [...row.matchAll(/<td\b[^>]*\sclass\s*=\s*["']([^"']+)["']/gi)]
+    .flatMap(([, names]) => names.trim().split(/\s+/));
+  const grade = classes.map(name => name.match(/^is-(SG|PG1|G[123])(?:[a-z])?$/i)?.[1].toUpperCase())
+    .find(Boolean) ?? (classes.includes("is-ippan") ? "一般" : null);
+  const session = classes.map(name => name.replace(/^is-/, "")).find(name => meetingSessions.has(name)) ?? null;
+  const title = row.match(/<a\b[^>]*href=["'][^"']*\/raceindex\?[^"']*["'][^>]*>([\s\S]*?)<\/a>/i);
+  const name = officialCellText(title?.[1] ?? "");
+  const series = classes.some(value => /^is-rookie(?:__3rdadd)?$/.test(value)) || /ルーキーシリーズ/.test(name) ? "rookie"
+    : classes.includes("is-lady") || /オールレディース/.test(name) ? "allLadies"
+    : classes.includes("is-venus") || /ヴィーナス(?:シリーズ|S第)/.test(name) ? "venus"
+    : /レディース(?:チャンピオン|CC|チャレンジカップ)|クイーンズクライマックス|スピードクイーンメモリアル/.test(name) ? "women"
+    : /マスターズリーグ/.test(name) ? "masters" : null;
+  return { grade, session, series };
+}
+
 export function statusesFromDaily(html: string, stamp: string, venues: string[]) {
-  type Status = { venue: string; cancelledFrom: number | null; blocked: boolean; reason: string };
+  type Status = { venue: string; cancelledFrom: number | null; blocked: boolean; reason: string } & Partial<ReturnType<typeof meetingDetails>>;
   const byVenue = new Map<string, Status>();
   for (const row of html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || []) {
     const codes = venuesFromDaily(row, stamp);
@@ -184,11 +202,15 @@ export function statusesFromDaily(html: string, stamp: string, venues: string[])
         .map(([, cell]) => officialCellText(cell))
         .find(cell => /^中止(?:順延)?$/.test(cell));
     const unusual = /中止|順延|打切|不成立/.test(text);
-    const current: Status = { venue, cancelledFrom: from ? Number(from[1]) : whole ? 1 : null, blocked: unusual && !from && !whole, reason: from?.[0] || whole || (unusual ? '開催状況を自動判定できません' : '') };
+    const current: Status = { venue, ...meetingDetails(row), cancelledFrom: from ? Number(from[1]) : whole ? 1 : null, blocked: unusual && !from && !whole, reason: from?.[0] || whole || (unusual ? '開催状況を自動判定できません' : '') };
     const prior = byVenue.get(venue);
     if (!prior) byVenue.set(venue, current);
     else if (prior.blocked || current.blocked || prior.cancelledFrom !== current.cancelledFrom) {
       byVenue.set(venue, { venue, cancelledFrom: null, blocked: true, reason: '開催状況が複数あり一致を確認できません' });
+    } else {
+      for (const field of ["grade", "session", "series"] as const) {
+        if (current[field] !== prior[field]) prior[field] = null;
+      }
     }
   }
   return venues.map(venue => byVenue.get(venue) || { venue, cancelledFrom: null, blocked: true, reason: '開催場の状態を確認できません' });
