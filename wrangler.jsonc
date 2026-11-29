@@ -5,6 +5,8 @@
   "compatibility_date": "2026-05-15",
   "compatibility_flags": ["nodejs_compat"],
   "no_bundle": true,
+  "durable_objects": { "bindings": [{ "name": "ABC_SYNC", "class_name": "AbcSync" }] },
+  "migrations": [{ "tag": "abc-sync-v1", "new_sqlite_classes": ["AbcSync"] }],
   "rules": [{ "type": "ESModule", "globs": ["**/*.js", "**/*.mjs"] }],
   "assets": { "directory": "./dist/client" }
 }
