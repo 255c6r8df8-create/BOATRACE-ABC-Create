@@ -1,10 +1,17 @@
-import { dailyUrl, fetchOfficialHtml, parseDate, statusesFromDaily, venuesFromDaily } from "../../../lib/boatrace";
+import { dailyUrl, deadlinesFromVenueListing, fetchOfficialHtml, listingUrl, parseDate, parseVenue, statusesFromDaily, venuesFromDaily } from "../../../lib/boatrace";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const { iso, stamp } = parseDate(new URL(request.url).searchParams.get("date"));
+    const params = new URL(request.url).searchParams;
+    const { iso, stamp } = parseDate(params.get("date"));
+    if (params.has("venue")) {
+      const venue = parseVenue(params.get("venue"));
+      const source = listingUrl(stamp, venue);
+      const deadlines = deadlinesFromVenueListing(await fetchOfficialHtml(source), stamp, venue);
+      return Response.json({ date: iso, venue, deadlines, source }, { headers: { "Cache-Control": "no-store" } });
+    }
     const url = dailyUrl(stamp);
     const html = await fetchOfficialHtml(url);
     const venues = venuesFromDaily(html, stamp);
