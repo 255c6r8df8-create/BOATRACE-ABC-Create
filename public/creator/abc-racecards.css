@@ -173,6 +173,9 @@
 }
 #abc-card-venue[aria-expanded="true"]::after { transform: translateY(.12rem) rotate(225deg); }
 #abc-venue-panel { margin: 0; }
+#abc-venue-status { color: var(--subtle); font-size: .82rem; }
+#abc-venue-status:empty { display: none; }
+#abc-venue-retry { margin: .35rem 0 0; }
 #abc-venue-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
