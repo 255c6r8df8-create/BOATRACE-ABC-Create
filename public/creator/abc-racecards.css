@@ -69,6 +69,16 @@
   border-radius: .35rem;
   font-weight: 800;
 }
+.abc-entry-decision {
+  padding: .1rem .42rem;
+  border-radius: .35rem;
+  font-size: .82rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.abc-entry-decision[data-decision="hit"] { background: #c7f6df; color: #075036; }
+.abc-entry-decision[data-decision="miss"] { background: #f2e9e9; color: #6d2f32; }
+.abc-entry-decision[data-decision="refund"] { background: #e6effb; color: #1b416b; }
 .abc-entry-card .abc-entry-roster {
   table-layout: fixed;
   width: 100%;

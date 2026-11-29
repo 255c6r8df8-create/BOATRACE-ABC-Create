@@ -19,6 +19,7 @@ const seriesMarks = new Map([
   ['women', ['❤️', '女子レース']],
   ['masters', ['🏅', 'マスターズリーグ']],
 ]);
+const decisionStyles = new Map([['的中', 'hit'], ['不的中', 'miss'], ['全額返還', 'refund']]);
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const todayJapan = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 const validEntry = (entry, date, venue, race) =>
@@ -96,6 +97,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
   let selectedVenue;
   let snapshot = { entries: {}, results: {} };
   let snapshotDate = '';
+  let snapshotOutcomes = new Map();
   let activeView;
   let scheduleRequest;
   let scheduleCheckedAt = 0;
@@ -138,8 +140,9 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
   });
   window.setInterval(updateNextRace, 15_000);
 
-  function updateSelections(day, saved) {
+  function updateSelections(day, saved, outcomes = snapshotOutcomes) {
     snapshot = saved;
+    snapshotOutcomes = outcomes;
     snapshotDate = day;
     for (const [key, card] of cards) {
       const selection = day === date ? snapshot.entries[key]?.selection : null;
@@ -151,6 +154,11 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       const cancelled = card.cancelled || result?.status === 'cancelled';
       const time = deadlineFor(activeView, card.race);
       card.deadline.textContent = cancelled ? '中止' : '締切 ' + (time || '―');
+      const decision = selection && !cancelled && result?.status === 'confirmed' ? outcomes.get(key)?.status : '';
+      const style = decisionStyles.get(decision);
+      card.decision.hidden = !style;
+      card.decision.dataset.decision = style || '';
+      card.decision.textContent = style ? decision : '';
       if (!selection) continue;
       card.title.textContent = label + ' 買い目（' + selection.tickets.length + '点）';
       card.forms.textContent = selection.forms.join(' ／ ');
@@ -196,8 +204,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     const heading = element('div', 'abc-entry-heading');
     const badge = element('span', 'abc-entry-badge');
     badge.hidden = true;
+    const decision = element('span', 'abc-entry-decision');
+    decision.hidden = true;
     const deadline = element('span', 'abc-entry-deadline');
-    heading.append(element('h2', 'abc-entry-number', race + 'R'), deadline, badge);
+    heading.append(element('h2', 'abc-entry-number', race + 'R'), deadline, badge, decision);
     card.append(heading);
 
     const info = element('div', 'abc-entry-info');
@@ -214,7 +224,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     const result = element('div', 'abc-entry-result');
     selection.append(title, forms, result);
     card.append(link, selection);
-    cards.set(venue + ':' + race, { node: card, info, race, badge, selection, title, forms, result, deadline, cancelled });
+    cards.set(venue + ':' + race, { node: card, info, race, badge, decision, selection, title, forms, result, deadline, cancelled });
     return card;
   }
 
