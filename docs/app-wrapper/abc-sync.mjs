@@ -78,14 +78,14 @@ async function syncDate(date, send) {
   if (send) queue.delete(date);
 }
 
-async function synchronize() {
+async function synchronize(refresh = false) {
   if (!token || !adapter || running || document.visibilityState === 'hidden' || !navigator.onLine) return;
   running = true;
   let failed = false;
   try {
     const visibleDates = [...new Set([...watched].filter(([frame]) =>
       ['creator-frame', 'results-frame'].some(id => !$(id).hidden && $(id).contentWindow === frame))
-      .map(([, date]) => date))].filter(date => Date.now() - (checked.get(date) ?? 0) >= 10_000);
+      .map(([, date]) => date))].filter(date => refresh || Date.now() - (checked.get(date) ?? 0) >= 10_000);
     const dates = [...new Set([...visibleDates, ...queue])].slice(0, 8);
     for (const date of dates) {
       try {
@@ -157,11 +157,11 @@ $('abc-sync-join').addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
-window.addEventListener('online', () => void synchronize());
-document.addEventListener('visibilitychange', () => void synchronize());
+window.addEventListener('online', () => void synchronize(true));
+document.addEventListener('visibilitychange', () => void synchronize(true));
 window.setInterval(() => {
   if (offerUntil && Date.now() > offerUntil) $('abc-sync-offer').hidden = true;
-  void synchronize();
+  void synchronize(true);
 }, 10_000);
 showStatus();
 
