@@ -154,11 +154,14 @@ export function statusesFromDaily(html: string, stamp: string, venues: string[])
   for (const row of html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || []) {
     const codes = venuesFromDaily(row, stamp);
     if (codes.length !== 1) continue;
-    const venue = codes[0], text = row.replace(/<[^>]*>/g, '').replace(/&nbsp;/gi, '').replace(/\s+/g, '');
+    const venue = codes[0], text = officialCellText(row);
     const from = text.match(/(1[0-2]|[1-9])R以降中止(?:順延)?/);
-    const whole = text.match(/(?:開催|全(?:レース|R))中止(?:順延)?/);
+    const whole = text.match(/(?:開催|全(?:レース|R))中止(?:順延)?/)?.[0] ??
+      [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)]
+        .map(([, cell]) => officialCellText(cell))
+        .find(cell => /^中止(?:順延)?$/.test(cell));
     const unusual = /中止|順延|打切|不成立/.test(text);
-    const current: Status = { venue, cancelledFrom: from ? Number(from[1]) : whole ? 1 : null, blocked: unusual && !from && !whole, reason: from?.[0] || whole?.[0] || (unusual ? '開催状況を自動判定できません' : '') };
+    const current: Status = { venue, cancelledFrom: from ? Number(from[1]) : whole ? 1 : null, blocked: unusual && !from && !whole, reason: from?.[0] || whole || (unusual ? '開催状況を自動判定できません' : '') };
     const prior = byVenue.get(venue);
     if (!prior) byVenue.set(venue, current);
     else if (prior.blocked || current.blocked || prior.cancelledFrom !== current.cancelledFrom) {
