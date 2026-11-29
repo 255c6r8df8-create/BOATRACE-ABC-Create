@@ -68,6 +68,7 @@ const note = message => { $('abc-status').textContent = message; };
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('boatrace-abc-days') : null;
 let day = emptyDay();
 let busy = false;
+let refreshAfterAction = false;
 let readId = 0;
 let loading = false;
 const checkedDates = new Set();
@@ -457,6 +458,10 @@ async function run(action) {
   } finally {
     busy = false;
     render();
+    if (refreshAfterAction) {
+      refreshAfterAction = false;
+      void loadDate(true);
+    }
   }
 }
 
@@ -470,6 +475,12 @@ $('abc-extract')?.addEventListener('click', () => run(extract));
 $('abc-reconcile').addEventListener('click', () => run(reconcile));
 channel?.addEventListener('message', event => {
   if (!busy && event.data === dateInput.value) void loadDate(true);
+});
+window.addEventListener('message', event => {
+  if (event.source !== window.parent || event.origin !== 'https://boatrace-abc-app.pages.dev' ||
+      event.data?.type !== 'ABC_DAILY_SYNC_V1' || event.data.date !== dateInput.value) return;
+  if (busy) refreshAfterAction = true;
+  else void loadDate(true);
 });
 window.addEventListener('focus', () => { if (!busy) void loadDate(true); });
 void loadDate();

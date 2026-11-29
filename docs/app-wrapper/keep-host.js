@@ -42,6 +42,49 @@ window.addEventListener('message',e=>{if(e.origin!==CHILD||!['results-frame','cr
     });
   }
 
+  async function withDays(mode, operation) {
+    const db = await openDatabase();
+    try {
+      return await new Promise((resolve, reject) => {
+        const transaction = db.transaction('days', mode);
+        let result;
+        operation(transaction.objectStore('days'), value => { result = value; });
+        transaction.oncomplete = () => resolve(result);
+        transaction.onabort = () => reject(transaction.error || Error('記録の読み書きが中断されました。'));
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  const watched = new Map();
+  window.abcDailySyncStorage = {
+    watched,
+    read(date) {
+      return withDays('readonly', (days, done) => {
+        const request = days.get(date);
+        request.onsuccess = () => done(request.result ?? null);
+      });
+    },
+    dates() {
+      return withDays('readonly', (days, done) => {
+        const request = days.getAllKeys();
+        request.onsuccess = () => done(request.result.filter(date => typeof date === 'string' && /^20\d\d-\d\d-\d\d$/.test(date)));
+      });
+    },
+    apply(date, incoming, merge) {
+      return withDays('readwrite', (days, done) => {
+        const request = days.get(date);
+        request.onsuccess = () => {
+          const local = request.result;
+          const { entries, results, changed } = merge(local, incoming);
+          if (changed) days.put({ entries, results, savedAt: Math.max(Date.now(), (local?.savedAt ?? 0) + 1) }, date);
+          done(changed);
+        };
+      });
+    },
+  };
+
   function validDay(day, expected) {
     return day && Object.getPrototypeOf(day.entries ?? {}) === Object.prototype &&
       Object.getPrototypeOf(day.results ?? {}) === Object.prototype &&
@@ -60,7 +103,10 @@ window.addEventListener('message',e=>{if(e.origin!==CHILD||!['results-frame','cr
     try {
       if (message.action === 'save' && !validDay(message.day, message.expected)) throw Error('保存形式が不正です。');
       db = await openDatabase();
-      reply({ ok: true, ...await accessDay(db, message) });
+      const result = await accessDay(db, message);
+      reply({ ok: true, ...result });
+      watched.set(event.source, message.date);
+      window.abcDailySync?.watch(message.date, message.action === 'save' && !result.conflict);
     } catch (error) {
       reply({ ok: false, error: error.message });
     } finally {
