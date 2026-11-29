@@ -36,6 +36,9 @@ export function venueResultListUrl(stamp: string, venue: string): string {
   return `${ORIGIN}/owpc/pc/race/resultlist?jcd=${venue}&hd=${stamp}`;
 }
 
+const officialCellText = (cell: string) => cell.replace(/<[^>]*>|&nbsp;|&#160;|\s/g, "").normalize("NFKC");
+const isCancellation = (text: string) => /^(?:レース)?中止$/.test(text);
+
 export function cancelledRacesFromResultList(html: string, stamp: string, venue: string): number[] {
   if (!/<title[^>]*>[^<]*結果一覧/.test(html)) throw Error("公式結果一覧の形式を確認できません。");
   const source = venueResultListUrl(stamp, venue);
@@ -51,9 +54,7 @@ export function cancelledRacesFromResultList(html: string, stamp: string, venue:
           url.searchParams.get("rno") !== race) continue;
       matched = true;
       const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
-      if (cells.some(([, cell]) => /^(?:レース)?中止$/.test(
-        cell.replace(/<[^>]*>|&nbsp;|&#160;|\s/g, "").normalize("NFKC")
-      ))) cancelled.add(Number(race));
+      if (cells.some(([, cell]) => isCancellation(officialCellText(cell)))) cancelled.add(Number(race));
       break;
     }
   }
@@ -114,10 +115,11 @@ export function parseResult(html: string, stamp: string, venue: string, race: nu
   return { status: "confirmed" as const, order, payout, refunds };
 }
 
-async function upstream(url: string, expected: "html" | "pdf"): Promise<Response> {
+async function upstream(url: string, expected: "html" | "pdf", deadline?: AbortSignal): Promise<Response> {
+  const timeout = AbortSignal.timeout(20_000);
   const response = await fetch(url, {
     redirect: "manual",
-    signal: AbortSignal.timeout(20_000),
+    signal: deadline ? AbortSignal.any([timeout, deadline]) : timeout,
     headers: { Accept: expected === "pdf" ? "application/pdf" : "text/html" },
   });
   if (response.status >= 300 && response.status < 400) throw new Error("公式サイトの転送先を確認できないため、取得を停止しました。");
@@ -127,8 +129,8 @@ async function upstream(url: string, expected: "html" | "pdf"): Promise<Response
   return response;
 }
 
-export async function fetchOfficialHtml(url: string): Promise<string> {
-  const response = await upstream(url, "html");
+export async function fetchOfficialHtml(url: string, deadline?: AbortSignal): Promise<string> {
+  const response = await upstream(url, "html", deadline);
   const html = await response.text();
   if (html.length > MAX_HTML || !/<html[\s>]/i.test(html)) throw new Error("公式ページの形式を確認できません。");
   return html;
@@ -189,6 +191,7 @@ export function parsePayoutDay(html: string, stamp: string) {
 
   const regular: Record<string, Result> = {};
   const details: Record<string, Race> = {};
+  const cancelled: Record<string, Race> = {};
   const cellsByRace = new Map<string, { id: Race; cells: string[] }>();
   for (const match of html.matchAll(/<td\b[^>]*\bdata-href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/td>/gi)) {
     const url = new URL(match[1].replaceAll("&amp;", "&"), ORIGIN);
@@ -205,8 +208,14 @@ export function parsePayoutDay(html: string, stamp: string) {
   for (const id of published) details[id.venue + ":" + id.race] = id;
   for (const [key, { id, cells }] of cellsByRace) {
     details[key] = id;
-    if (cells.length !== 3 || cells.some(cell => /返|同着|不成立|中止/.test(cell))) continue;
+    if (cells.length !== 3) continue;
     const [combination, amount, popularity] = cells;
+    if (isCancellation(officialCellText(combination)) && !officialCellText(amount) && !officialCellText(popularity)) {
+      cancelled[key] = id;
+      delete details[key];
+      continue;
+    }
+    if (cells.some(cell => /返|同着|不成立|中止/.test(cell))) continue;
     const order = [...combination.matchAll(/<span\b[^>]*class=["'][^"']*numberSet1_number[^"']*["'][^>]*>\s*([1-6])\s*<\/span>/gi)].map(m => Number(m[1]));
     const amounts = [...amount.matchAll(/<span\b[^>]*class=["'][^"']*is-payout2[^"']*["'][^>]*>\s*(?:&yen;|&#165;|¥)\s*([\d,]+)\s*<\/span>/gi)];
     const rank = popularity.replace(/<[^>]*>/g, "").trim();
@@ -216,5 +225,5 @@ export function parsePayoutDay(html: string, stamp: string) {
     regular[key] = { ...id, order, payout };
     delete details[key];
   }
-  return { regular, details };
+  return { regular, details, cancelled };
 }

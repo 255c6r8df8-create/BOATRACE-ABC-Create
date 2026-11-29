@@ -22,6 +22,18 @@ test('the official day summary settles ordinary races and delegates refunds and 
   assert.throws(() => parsePayoutDay('<html><title>エラー</title></html>', stamp), /形式/);
 });
 
+test('the official payout list treats explicit cancellation as a final result without a payout', () => {
+  const payoutRow = (race, cells) => '<tr>' + cells
+    .map(cell => '<td data-href="' + resultUrl(race) + '">' + cell + '</td>').join('') + '</tr>';
+  const html = officialPage(payoutRow(6, ['&nbsp;', '&nbsp;', '&nbsp;']) +
+    payoutRow(7, ['<span class="is-fBold is-fColor1">レース中止</span>', '&nbsp;', '&#160;']) +
+    payoutRow(8, ['<span>レース中止</span>', '1,200円', '&nbsp;']) + row(9));
+  const { regular, details, cancelled } = parsePayoutDay(html, stamp);
+  assert.deepEqual(cancelled, { '05:7': { venue: '05', race: 7 } });
+  assert.deepEqual(Object.keys(regular), ['05:9']);
+  assert.deepEqual(Object.keys(details), ['05:6', '05:8']);
+});
+
 test('the official venue list identifies only explicit cancellations for the requested date and venue', () => {
   const resultRow = (race, note, url = resultUrl(race)) => '<tr><td><a href="' +
     url.replaceAll('&', '&amp;') + '"><span>' + race + 'R</span></a></td><td>' + note + '</td></tr>';
