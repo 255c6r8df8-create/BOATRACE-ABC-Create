@@ -18,24 +18,28 @@
   </style>
   <script src="keep-host.js?v=20261129-sync" defer></script>
   <script src="management-daily.js?v=20261129" defer></script>
-  <script type="module" src="abc-management-ui.mjs?v=20261129"></script>
+  <script type="module" src="abc-management-ui.mjs?v=20261129-analysis"></script>
 </head>
 <body>
   <header>
-    <a href="./#item-3">〈 管理に戻る</a>
-    <h1>ABC管理</h1>
-    <nav aria-label="管理表">
+    <a id="back-link" href="./#item-3">〈 管理に戻る</a>
+    <h1 id="page-title">ABC管理</h1>
+    <nav id="management-tabs" aria-label="管理表">
       <button id="daily-button" type="button" aria-pressed="true" aria-controls="daily">日別集計・累計</button>
       <button id="additional-button" type="button" aria-pressed="false" aria-controls="additional">追加・未記入項目</button>
     </nav>
   </header>
   <main>
     <p id="status" role="status">2026年11月27日以降の記録を読み込んでいます…</p>
-    <label for="day">表示する日付</label>
-    <select id="day" disabled></select>
+    <div id="date-filter">
+      <label for="day">表示する日付</label>
+      <select id="day" disabled></select>
+    </div>
     <section id="daily">
-      <h2 id="daily-title">日別集計</h2>
-      <div class="scroll" id="daily-table" role="region" aria-labelledby="daily-title" tabindex="0"></div>
+      <div id="daily-report">
+        <h2 id="daily-title">日別集計</h2>
+        <div class="scroll" id="daily-table" role="region" aria-labelledby="daily-title" tabindex="0"></div>
+      </div>
       <h2 id="cumulative-title">累計</h2>
       <div class="scroll" id="cumulative-table" role="region" aria-labelledby="cumulative-title" tabindex="0"></div>
       <small>ABCの買い目を1点100円で集計します。中止と未確定は投資・収支から除き、元の記録にない項目は未算出と表示します。</small>

@@ -2,6 +2,7 @@ import { additionalColumns, additionalRows, cumulativeColumns, cumulativeRows, d
 import { mergeDailyRecords, syncEndpoint, syncKeyName } from './abc-sync-data.mjs?v=20261129-management';
 
 const get = id => document.getElementById(id);
+const analysisMode = new URL(window.location.href).searchParams.get('view') === 'analysis';
 const dayPicker = get('day');
 const status = get('status');
 const storage = window.abcDailySyncStorage;
@@ -35,7 +36,16 @@ function renderTable(id, columns, rows) {
   container.append(table);
 }
 
+function renderCumulative() {
+  const records = [...days.values()].flatMap(day => day.records);
+  renderTable('cumulative-table', cumulativeColumns, cumulativeRows(records, calculate));
+}
+
 function render() {
+  if (analysisMode) {
+    renderCumulative();
+    return;
+  }
   const dates = [...days.keys()].sort().reverse();
   const date = dates.includes(selectedDate) ? selectedDate : dates[0];
   if (dates.length !== dayPicker.options.length ||
@@ -48,7 +58,7 @@ function render() {
   if (showAdditional) renderTable('additional-table', additionalColumns, additionalRows(rows));
   else {
     renderTable('daily-table', dailyColumns, dailyRows(date, rows, calculate));
-    renderTable('cumulative-table', cumulativeColumns, cumulativeRows([...days.values()].flatMap(day => day.records), calculate));
+    renderCumulative();
   }
 }
 
@@ -107,7 +117,8 @@ async function refresh() {
   try {
     const keys = (await storage.dates()).filter(date => date >= firstDate);
     const updated = await Promise.all(keys.map(date => loadLocal(date)));
-    if (updated.some(Boolean) || !get(showAdditional ? 'additional-table' : 'daily-table').hasChildNodes()) render();
+    const activeTable = analysisMode ? 'cumulative-table' : showAdditional ? 'additional-table' : 'daily-table';
+    if (updated.some(Boolean) || !get(activeTable).hasChildNodes()) render();
     let key;
     try { key = localStorage.getItem(syncKeyName); } catch {}
     if (/^[0-9a-f]{64}$/.test(key ?? '')) await loadCloud(key);
@@ -130,9 +141,20 @@ function setView(additional) {
   render();
 }
 
-get('daily-button').addEventListener('click', () => setView(false));
-get('additional-button').addEventListener('click', () => setView(true));
-dayPicker.addEventListener('change', () => { selectedDate = dayPicker.value; render(); });
+if (analysisMode) {
+  document.title = 'ABC分析｜ボート研究';
+  get('page-title').textContent = 'ABC分析';
+  const backLink = get('back-link');
+  backLink.href = './#item-4';
+  backLink.textContent = '〈 分析に戻る';
+  get('management-tabs').hidden = true;
+  get('date-filter').hidden = true;
+  get('daily-report').hidden = true;
+} else {
+  get('daily-button').addEventListener('click', () => setView(false));
+  get('additional-button').addEventListener('click', () => setView(true));
+  dayPicker.addEventListener('change', () => { selectedDate = dayPicker.value; render(); });
+}
 window.addEventListener('online', () => void refresh());
 window.addEventListener('pageshow', () => void refresh());
 document.addEventListener('visibilitychange', () => void refresh());
