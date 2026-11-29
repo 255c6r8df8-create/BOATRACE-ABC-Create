@@ -60,9 +60,9 @@
   <section class="management-panel" id="management-panel" aria-labelledby="management-title" hidden>
    <h2 id="management-title">管理</h2>
    <p class="management-note">日別集計・累計と、追加・未記入項目を確認できます。</p>
-   <a class="management-link management-primary" href="https://boatrace-abc-results.pages.dev/management" target="_blank" rel="noopener noreferrer"><strong>管理画面を開く</strong><span>日別集計・累計／追加・未記入項目</span></a>
-   <p class="management-note">管理画面は別画面で開きます。接続状況や読み込み結果は、開いた画面で確認できます。</p>
-   <details><summary>元のGoogle管理表を開く</summary>
+   <a class="management-link management-primary" href="./management.html"><strong>管理画面を開く</strong><span>2026年11月27日以降の日別集計・累計／追加・未記入項目</span></a>
+   <details><summary>従来の管理表を開く</summary>
+    <a class="management-link" href="https://boatrace-abc-results.pages.dev/management" target="_blank" rel="noopener noreferrer"><strong>従来の管理画面</strong></a>
     <a class="management-link" href="https://docs.google.com/spreadsheets/d/1Np0v-YDOAxmriuaSK_QJIm-2nGhPrrT1UWcAsXniVVE/edit" target="_blank" rel="noopener noreferrer"><strong>Google管理表①</strong><span>日別集計・累計</span></a>
     <a class="management-link" href="https://docs.google.com/spreadsheets/d/1-WQiqRqsxn04HbllWsxN91Uz8NpRcmid6abjCIkn-OM/edit" target="_blank" rel="noopener noreferrer"><strong>Google管理表②</strong><span>追加項目・未記入管理</span></a>
     <p class="management-note">元の表を直接開く場合は、閲覧権限のあるGoogleアカウントが必要です。</p>
@@ -73,7 +73,7 @@
    <h2 id="analysis-title">分析</h2>
    <p class="management-note">日別集計の累計を表示します。</p>
    <a class="management-link management-primary" href="https://boatrace-abc-results.pages.dev/analysis" target="_blank" rel="noopener noreferrer"><strong>累計を開く</strong><span>スプレッドシートと自動連動</span></a>
-   <p class="management-note">管理と同じ画面で開き、接続済みの管理表から累計を読み込みます。</p>
+   <p class="management-note">接続済みの従来の管理表から累計を読み込みます。</p>
   </section>
   <section class="management-panel" id="related-sites-panel" aria-labelledby="related-sites-title" hidden>
    <h2 id="related-sites-title">関連サイト</h2>
@@ -97,7 +97,7 @@
   </form>
   <form method="dialog"><button>閉じる</button></form>
 </dialog>
-<script type="module" src="abc-sync.mjs?v=20261129"></script>
+<script type="module" src="abc-sync.mjs?v=20261129-management"></script>
 <script src="keep-host.js?v=20261129-sync"></script>
 <script type="application/json" id="app-items">[{"id":1,"name":"レース選択","nav":"レース\n選択","caption":"対象のレースを選ぶ"},{"id":2,"name":"本日のレース","nav":"本日の\nレース","caption":"本日の一覧・結果を確認"},{"id":6,"name":"本日のおすすめレース","nav":"本日の\nおすすめ\nレース","caption":"おすすめレースのページへ"},{"id":3,"name":"管理","nav":"管理","caption":"日別集計・保存データを管理"},{"id":4,"name":"分析","nav":"分析","caption":"記録をまとめて分析"},{"id":7,"name":"関連サイト","nav":"関連\nサイト","caption":"関連サイトのページへ"},{"id":5,"name":"SNS作成 素材","nav":"SNS作成\n素材","caption":"SNS作成・素材の画面へ"}]</script>
 <script>

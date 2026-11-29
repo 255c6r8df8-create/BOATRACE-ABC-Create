@@ -1,8 +1,6 @@
-import { mergeDailyRecords } from './abc-sync-data.mjs';
+import { mergeDailyRecords, syncEndpoint, syncKeyName } from './abc-sync-data.mjs?v=20261129-management';
 
-const endpoint = 'https://boatrace-abc-create.255c6r8df8.workers.dev/api/abc-sync/';
-const child = new URL(endpoint).origin;
-const keyName = 'BOAT_LAB_SYNC_KEY_V1';
+const child = new URL(syncEndpoint).origin;
 const queueName = 'BOAT_LAB_SYNC_QUEUE_V1';
 const tokenPattern = /^[0-9a-f]{64}$/;
 const datePattern = /^20\d{2}-\d{2}-\d{2}$/;
@@ -16,7 +14,7 @@ let previousFailure = false;
 let running = false;
 let offerUntil = 0;
 try {
-  const saved = localStorage.getItem(keyName);
+  const saved = localStorage.getItem(syncKeyName);
   if (tokenPattern.test(saved ?? '')) token = saved;
   for (const date of JSON.parse(localStorage.getItem(queueName) || '[]')) {
     if (datePattern.test(date)) queue.add(date);
@@ -30,7 +28,7 @@ const persistQueue = () => {
 };
 
 async function call(action, method, params, day, useToken = token) {
-  const url = new URL(action, endpoint);
+  const url = new URL(action, syncEndpoint);
   url.search = new URLSearchParams(params);
   const headers = {};
   if (useToken) headers.Authorization = 'Bearer ' + useToken;
@@ -111,7 +109,7 @@ async function connect(newToken) {
   const storedDates = await adapter.dates();
   for (const date of storedDates.sort().reverse()) queue.add(date);
   localStorage.setItem(queueName, JSON.stringify([...queue]));
-  localStorage.setItem(keyName, newToken);
+  localStorage.setItem(syncKeyName, newToken);
   token = newToken;
   showStatus();
   void synchronize();
