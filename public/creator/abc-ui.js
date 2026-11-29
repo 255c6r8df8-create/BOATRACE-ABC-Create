@@ -55,7 +55,11 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       <label>分類 <select id="abc-group"><option value="">ABCカテゴリー別</option><option value="A">A 本命</option><option value="B">B 中穴</option><option value="C">C 穴</option></select></label>
       <label>色 <select id="abc-color"><option value="">両方</option><option value="🔵">🔵 1〜6R</option><option value="🟢">🟢 7〜12R</option></select></label>
     </div>
-    <div id="abc-races"></div>
+    ${extractMode ? '' : `<div id="abc-race-columns" class="abc-race-columns" role="group" aria-label="一覧に表示する列">
+      <button type="button" data-columns="results" aria-pressed="true" aria-controls="abc-races">結果</button>
+      <button type="button" data-columns="bets" aria-pressed="false" aria-controls="abc-races">買い目</button>
+    </div>`}
+    <div id="abc-races" data-columns="results"></div>
   </section>
   <section id="category-totals" class="panel"><h2>ABCの日別集計</h2><div id="abc-daily-totals" class="abc-table-wrap"></div></section>
   <section id="color-totals" class="panel"><h2>色別集計</h2><div id="abc-color-totals" class="abc-table-wrap"></div>
@@ -99,6 +103,14 @@ if (raceCards) {
   };
   $('abc-view-card').addEventListener('click', () => showSummary(false));
   $('abc-view-summary').addEventListener('click', () => showSummary(true));
+
+  const columnButtons = $('abc-race-columns').querySelectorAll('button');
+  for (const button of columnButtons) {
+    button.addEventListener('click', () => {
+      $('abc-races').dataset.columns = button.dataset.columns;
+      for (const option of columnButtons) option.setAttribute('aria-pressed', String(option === button));
+    });
+  }
 }
 
 if (extractMode) {
@@ -204,7 +216,9 @@ function render() {
     if (rows.length) {
       const scroll = document.createElement('div');
       scroll.className = 'abc-table-wrap';
-      scroll.append(table(['締切', '場・R', '色', 'パターン', '買い目（艇番）', '照合', '結果', '配当'], rows.map(raceRow)));
+      const raceTable = table(['締切', '場・R', '色', 'パターン', '買い目（艇番）', '照合', '結果', '配当'], rows.map(raceRow));
+      raceTable.className = 'abc-race-table';
+      scroll.append(raceTable);
       section.append(scroll);
     } else {
       const empty = document.createElement('p');
