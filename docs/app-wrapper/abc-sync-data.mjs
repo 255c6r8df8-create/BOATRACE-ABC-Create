@@ -1,3 +1,6 @@
+export const syncEndpoint = 'https://boatrace-abc-create.255c6r8df8.workers.dev/api/abc-sync/';
+export const syncKeyName = 'BOAT_LAB_SYNC_KEY_V1';
+
 const recordTime = (record) => Date.parse(record?.retrievedAt) || 0;
 const final = (record) => record?.status === 'confirmed' || record?.status === 'cancelled';
 

@@ -111,8 +111,17 @@ export class AbcSync extends DurableObject {
       await this.ctx.storage.put("workspace", true);
       return new Response(null, { status: 204 });
     }
-    if (url.pathname !== "/day") return fail("操作を確認できません。", 404);
+    if (url.pathname !== "/day" && url.pathname !== "/dates") return fail("操作を確認できません。", 404);
     if (!await this.ctx.storage.get("workspace")) return fail("端末を連動してください。", 401);
+    if (url.pathname === "/dates") {
+      const sql = this.ctx.storage.sql;
+      sql.exec("CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, payload TEXT NOT NULL)");
+      const dates = [...sql.exec<{ date: string; version: number }>(
+        "SELECT date, json_extract(payload, '$.savedAt') AS version FROM days WHERE date >= ? ORDER BY date DESC",
+        url.searchParams.get("since")!,
+      )];
+      return reply({ dates });
+    }
     const date = url.searchParams.get("date")!;
     let incoming;
     try {
@@ -128,7 +137,7 @@ export class AbcSync extends DurableObject {
       const current = row ? JSON.parse(row.payload) as Day : null;
       if (!incoming) return reply({ day: current });
       const { changed, entries, results } = mergeDailyRecords(current, incoming);
-      const day = changed ? { entries, results, savedAt: Date.now() } : current;
+      const day = changed ? { entries, results, savedAt: Math.max(Date.now(), (current?.savedAt ?? 0) + 1) } : current;
       if (changed) {
         const data = JSON.stringify(day);
         if (new TextEncoder().encode(data).byteLength > limitBytes) return fail("この日の同期データが大きすぎます。", 413);
@@ -151,6 +160,11 @@ export async function syncRequest(request: Request, env: Cloudflare.Env) {
   if (!namespace) return fail("同期の保存先に接続できません。", 503);
   const space = (key: string) => namespace.get(namespace.idFromName("space:" + key));
   try {
+    if (action === "dates" && request.method === "GET") {
+      if (!token) return fail("端末を連動してください。", 401);
+      const { iso } = parseDate(url.searchParams.get("since"));
+      return await space(token).fetch("https://abc-sync.internal/dates?since=" + iso);
+    }
     if (action === "day" && ["GET", "PUT"].includes(request.method)) {
       if (!token) return fail("端末を連動してください。", 401);
       const { iso } = parseDate(url.searchParams.get("date"));
