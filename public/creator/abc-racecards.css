@@ -160,3 +160,14 @@
   font-size: .7rem;
   font-weight: 500;
 }
+
+.abc-entry-selection {
+  margin: .5rem;
+  padding: .55rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  background: #f0f6fa;
+}
+.abc-entry-selection-title { display: block; color: #164c8d; }
+.abc-entry-forms { margin-top: .15rem; overflow-wrap: anywhere; font-weight: 650; }
+.abc-entry-result { margin-top: .3rem; color: var(--subtle); font-size: .82rem; }

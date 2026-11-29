@@ -17,18 +17,29 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
   let date = '';
   let schedule;
   let selectedVenue;
-  let entries = {};
+  let snapshot = { entries: {}, results: {} };
   let request = 0;
   let retryAction;
   const cache = new Map();
-  const badges = new Map();
+  const cards = new Map();
 
-  function updateSelections(day, rows) {
-    entries = rows;
-    for (const [key, badge] of badges) {
-      const selection = day === date ? entries[key]?.selection : null;
-      badge.textContent = selection ? selection.group + selection.pattern : '';
-      badge.hidden = !badge.textContent;
+  function updateSelections(day, saved) {
+    snapshot = saved;
+    for (const [key, card] of cards) {
+      const selection = day === date ? snapshot.entries[key]?.selection : null;
+      const result = day === date ? snapshot.results[key] : null;
+      const label = selection ? selection.group + selection.pattern : '';
+      card.badge.textContent = label;
+      card.badge.hidden = !selection;
+      card.selection.hidden = !selection;
+      const cancelled = card.cancelled || result?.status === 'cancelled';
+      card.deadline.textContent = cancelled ? '中止' : card.deadlineText;
+      if (!selection) continue;
+      card.title.textContent = label + ' 買い目（' + selection.tickets.length + '点）';
+      card.forms.textContent = selection.forms.join(' ／ ');
+      card.result.textContent = cancelled ? '中止' : result?.status === 'confirmed'
+        ? '結果 ' + result.order.join('-') + ' ／ 払戻 ' + result.payout.toLocaleString('ja-JP') + '円'
+        : '結果未取得';
     }
   }
 
@@ -44,12 +55,9 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
     const heading = element('div', 'abc-entry-heading');
     const badge = element('span', 'abc-entry-badge');
     badge.hidden = true;
-    badges.set(venue + ':' + race, badge);
-    heading.append(
-      element('h2', 'abc-entry-number', race + 'R'),
-      element('span', 'abc-entry-deadline', cancelled ? '中止' : entry?.deadline ? '締切 ' + entry.deadline : '締切 ―'),
-      badge,
-    );
+    const deadlineText = entry?.deadline ? '締切 ' + entry.deadline : '締切 ―';
+    const deadline = element('span', 'abc-entry-deadline', deadlineText);
+    heading.append(element('h2', 'abc-entry-number', race + 'R'), deadline, badge);
     card.append(heading);
 
     const boats = entry?.boats;
@@ -72,7 +80,14 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
     link.href = officialEntry(date, venue, race);
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    card.append(link);
+    const selection = element('div', 'abc-entry-selection');
+    selection.hidden = true;
+    const title = element('strong', 'abc-entry-selection-title');
+    const forms = element('div', 'abc-entry-forms');
+    const result = element('div', 'abc-entry-result');
+    selection.append(title, forms, result);
+    card.append(link, selection);
+    cards.set(venue + ':' + race, { badge, selection, title, forms, result, deadline, deadlineText, cancelled });
     return card;
   }
 
@@ -82,7 +97,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
     const day = date;
     const raceStatus = schedule.statuses.find(row => row.venue === venue);
     const wanted = raceNumbers.filter(race => !raceStatus?.cancelledFrom || race < raceStatus.cancelledFrom);
-    badges.clear();
+    cards.clear();
     list.replaceChildren();
     setMessage('出走表を取得中…');
     let byRace = cache.get(venue);
@@ -107,7 +122,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
     const missing = wanted.filter(race => byRace.get(race)?.boats?.length !== 6).length;
     setMessage(missing ? missing + 'Rの出走表を取得できませんでした。' : '', missing ? loadVenue : undefined);
     list.replaceChildren(...raceNumbers.map(race => raceCard(venue, race, byRace.get(race), raceStatus)));
-    updateSelections(day, entries);
+    updateSelections(day, snapshot);
   }
 
   async function loadSchedule() {
@@ -136,7 +151,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
     date = nextDate;
     request++;
     cache.clear();
-    badges.clear();
+    cards.clear();
     schedule = undefined;
     selectedVenue = undefined;
     venueGrid.replaceChildren();

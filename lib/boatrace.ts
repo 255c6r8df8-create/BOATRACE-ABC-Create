@@ -32,6 +32,35 @@ export function pdfUrl(stamp: string, venue: string): string {
 export function resultUrl(stamp: string, venue: string, race: number): string {
   return `${ORIGIN}/owpc/pc/race/raceresult?rno=${race}&jcd=${venue}&hd=${stamp}`;
 }
+export function venueResultListUrl(stamp: string, venue: string): string {
+  return `${ORIGIN}/owpc/pc/race/resultlist?jcd=${venue}&hd=${stamp}`;
+}
+
+export function cancelledRacesFromResultList(html: string, stamp: string, venue: string): number[] {
+  if (!/<title[^>]*>[^<]*結果一覧/.test(html)) throw Error("公式結果一覧の形式を確認できません。");
+  const source = venueResultListUrl(stamp, venue);
+  const cancelled = new Set<number>();
+  let matched = false;
+  for (const [row] of html.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)) {
+    for (const [, href, label] of row.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+      const race = label.replace(/<[^>]*>|\s/g, "").normalize("NFKC").match(/^(1[0-2]|[1-9])R$/i)?.[1];
+      if (!race) continue;
+      const url = new URL(href.replaceAll("&amp;", "&"), source);
+      if (url.origin !== ORIGIN || url.pathname !== "/owpc/pc/race/raceresult" ||
+          url.searchParams.get("hd") !== stamp || url.searchParams.get("jcd") !== venue ||
+          url.searchParams.get("rno") !== race) continue;
+      matched = true;
+      const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
+      if (cells.some(([, cell]) => /^(?:レース)?中止$/.test(
+        cell.replace(/<[^>]*>|&nbsp;|&#160;|\s/g, "").normalize("NFKC")
+      ))) cancelled.add(Number(race));
+      break;
+    }
+  }
+  if (!matched) throw Error("公式結果一覧の日付・場を確認できません。");
+  return [...cancelled];
+}
+
 export function payoutListUrl(stamp: string): string {
   return `${ORIGIN}/owpc/pc/race/pay?hd=${stamp}`;
 }

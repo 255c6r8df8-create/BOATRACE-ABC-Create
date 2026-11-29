@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parsePayoutDay } from '../lib/boatrace.ts';
+import { cancelledRacesFromResultList, parsePayoutDay } from '../lib/boatrace.ts';
 
 const stamp = '20261125';
 const resultUrl = (race, date = stamp) => '/owpc/pc/race/raceresult?rno=' + race + '&jcd=05&hd=' + date;
@@ -20,4 +20,17 @@ test('the official day summary settles ordinary races and delegates refunds and 
   assert.deepEqual(Object.keys(details).sort(), ['05:2', '05:3', '05:4']);
   assert.throws(() => parsePayoutDay(officialPage(row(1, '24', '20261126')), stamp), /日付/);
   assert.throws(() => parsePayoutDay('<html><title>エラー</title></html>', stamp), /形式/);
+});
+
+test('the official venue list identifies only explicit cancellations for the requested date and venue', () => {
+  const resultRow = (race, note, url = resultUrl(race)) => '<tr><td><a href="' +
+    url.replaceAll('&', '&amp;') + '"><span>' + race + 'R</span></a></td><td>' + note + '</td></tr>';
+  const page = body => '<title>結果一覧｜BOAT RACE</title><table>' + body + '</table>';
+  const html = page(resultRow(1, '逃げ') + resultRow(2, '&nbsp;') +
+    resultRow(8, '<span>レース<br>中止</span>') + resultRow(10, '中止') +
+    resultRow(11, '中止', resultUrl(11, '20261126')) +
+    resultRow(12, '中止', resultUrl(12).replace('jcd=05', 'jcd=06')));
+  assert.deepEqual(cancelledRacesFromResultList(html, stamp, '05'), [8, 10]);
+  assert.deepEqual(cancelledRacesFromResultList(page(resultRow(1, '&nbsp;')), stamp, '05'), []);
+  assert.throws(() => cancelledRacesFromResultList(html, stamp, '04'), /日付・場/);
 });

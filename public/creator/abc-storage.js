@@ -55,7 +55,9 @@ function updateDay(day, changes) {
     else if (!next.entries[key] || entry.retrievedAt >= next.entries[key].retrievedAt) next.entries[key] = entry;
   }
   for (const [key, result] of Object.entries(changes.results ?? {})) {
-    if (!next.results[key] || result.retrievedAt >= next.results[key].retrievedAt) next.results[key] = result;
+    const saved = next.results[key];
+    if (result.status === 'unconfirmed' && ['confirmed', 'cancelled'].includes(saved?.status)) continue;
+    if (!saved || result.retrievedAt >= saved.retrievedAt) next.results[key] = result;
   }
   return next;
 }
