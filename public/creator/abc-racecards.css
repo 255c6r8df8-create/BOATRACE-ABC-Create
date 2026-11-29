@@ -157,6 +157,28 @@
   background: #d8f2ed;
   color: #08564e;
 }
+.abc-venue-badges {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: .23rem;
+  margin-block-start: .18rem;
+  font-size: .71rem;
+  line-height: 1.2;
+}
+.abc-venue-grade {
+  padding: .08rem .3rem;
+  border-radius: .25rem;
+  color: #314858;
+  background: #e9eef1;
+}
+.abc-venue-grade[data-grade="SG"] { color: #fff; background: #a93241; }
+.abc-venue-grade[data-grade="PG1"],
+.abc-venue-grade[data-grade="G1"] { color: #fff; background: #77421c; }
+.abc-venue-grade[data-grade="G2"] { color: #fff; background: #536340; }
+.abc-venue-grade[data-grade="G3"] { color: #fff; background: #225487; }
+.abc-venue-mark { white-space: nowrap; }
 .abc-venue-tile .abc-venue-note {
   display: block;
   color: var(--subtle);

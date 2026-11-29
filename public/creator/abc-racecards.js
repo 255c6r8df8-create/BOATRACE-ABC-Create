@@ -3,6 +3,20 @@ const officialOrigin = 'https://www.boatrace.jp';
 const venueCodes = Array.from({ length: 24 }, (_, index) => String(index + 1).padStart(2, '0'));
 const cachePrefix = 'BOATRACE_RACECARDS_V1|';
 const cacheLifetime = 3 * 86_400_000;
+const gradeBadges = new Set(['SG', 'PG1', 'G1', 'G2', 'G3', '一般']);
+const sessionMarks = new Map([
+  ['morning', ['🌅', 'モーニング']],
+  ['summer', ['☀️', 'サマータイム']],
+  ['nighter', ['🌙', 'ナイター']],
+  ['midnight', ['🌟', 'ミッドナイト']],
+]);
+const seriesMarks = new Map([
+  ['rookie', ['☘️', 'ルーキーシリーズ']],
+  ['allLadies', ['❤️', 'オールレディース']],
+  ['venus', ['❤️', 'ヴィーナスシリーズ']],
+  ['women', ['❤️', '女子レース']],
+  ['masters', ['🏅', 'マスターズリーグ']],
+]);
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const todayJapan = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 const validEntry = (entry, date, venue, race) =>
@@ -328,11 +342,30 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, raceContent
     tile.type = 'button';
     tile.dataset.venue = venue;
     tile.setAttribute('aria-pressed', String(venue === selectedVenue));
-    const cancellation = schedule.statuses.find(row => row.venue === venue)?.cancelledFrom;
+    const meeting = schedule.statuses.find(row => row.venue === venue);
+    const cancellation = meeting?.cancelledFrom;
     tile.disabled = !schedule.venues.includes(venue);
     if (tile.disabled) tile.append(element('span', 'abc-venue-note', '開催なし'));
-    else if (cancellation) {
-      tile.append(element('span', 'abc-venue-note', cancellation === 1 ? '開催中止' : cancellation + 'R以降中止'));
+    else {
+      const badges = element('span', 'abc-venue-badges');
+      if (gradeBadges.has(meeting?.grade)) {
+        const grade = element('span', 'abc-venue-grade', meeting.grade);
+        grade.dataset.grade = meeting.grade;
+        badges.append(grade);
+      }
+      for (const mark of [seriesMarks.get(meeting?.series), sessionMarks.get(meeting?.session)]) {
+        if (!mark) continue;
+        const [symbol, label] = mark;
+        const icon = element('span', 'abc-venue-mark', symbol);
+        icon.setAttribute('role', 'img');
+        icon.setAttribute('aria-label', label);
+        icon.title = label;
+        badges.append(icon);
+      }
+      if (badges.childElementCount) tile.append(badges);
+      if (cancellation) {
+        tile.append(element('span', 'abc-venue-note', cancellation === 1 ? '開催中止' : cancellation + 'R以降中止'));
+      }
     }
     tile.addEventListener('click', () => {
       const changed = venue !== selectedVenue;

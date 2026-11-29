@@ -45,6 +45,33 @@ test('the daily schedule recognizes full-day cancellation and postponement in of
     [['15', 1, false], ['18', 7, false], ['20', 1, false], ['23', null, true], ['24', 1, false]]);
 });
 
+test('daily schedule keeps grade, series, session and cancellation on the matching venue', () => {
+  const meeting = (venue, grade, session, title, note = '', day = stamp) => '<tr><td>' + note +
+    '</td><td class="' + grade + '"></td><td class="' + session + '"></td><td><a href="/owpc/pc/race/raceindex?jcd=' +
+    venue + '&amp;hd=' + day + '">' + title + '</a></td></tr>';
+  const html = '<table>' + meeting('08', 'is-SGa', '', 'チャレンジカップ') +
+    meeting('13', 'is-G3b is-lady', '', 'サッポロビールカップ') +
+    meeting('14', 'is-ippan is-rookie__3rdadd', 'is-morning', 'スカパー！', '7R以降中止') +
+    meeting('18', 'is-ippan', 'is-nighter', 'ヴィーナスＳ第１８戦') +
+    meeting('19', 'is-PG1a', 'is-midnight', 'クイーンズクライマックス') +
+    meeting('20', 'is-G2a', '', '秩父宮妃記念杯') +
+    meeting('21', 'is-G1a', 'is-summer', '開設記念') +
+    meeting('22', 'is-unknown', '', '名称未確認') +
+    meeting('24', 'is-SGa', '', '別日', '', '20261126') + '</table>';
+  const statuses = statusesFromDaily(html, stamp, venuesFromDaily(html, stamp));
+  assert.deepEqual(statuses.map(({ venue, grade, series, session, cancelledFrom }) =>
+    [venue, grade, series, session, cancelledFrom]), [
+    ['08', 'SG', null, null, null],
+    ['13', 'G3', 'allLadies', null, null],
+    ['14', '一般', 'rookie', 'morning', 7],
+    ['18', '一般', 'venus', 'nighter', null],
+    ['19', 'PG1', 'women', 'midnight', null],
+    ['20', 'G2', null, null, null],
+    ['21', 'G1', null, 'summer', null],
+    ['22', null, null, null, null],
+  ]);
+});
+
 test('venue race lists supply deadlines for the matching date and venue', () => {
   const raceRow = (race, time, venue = '14', date = stamp) => '<tr><td><a href="/owpc/pc/race/racelist?rno=' +
     race + '&amp;jcd=' + venue + '&amp;hd=' + date + '">' + race + 'R</a></td><td>' + time + '</td></tr>';
