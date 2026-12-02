@@ -11,6 +11,7 @@ const watched = adapter.watched;
 let token = '';
 const checked = new Map();
 const inFlight = new Map();
+const reconciled = new Set();
 let previousFailure = false;
 let running = false;
 let offerUntil = 0;
@@ -70,11 +71,21 @@ function syncDate(date, send) {
 }
 
 async function prepare(date) {
-  if (!token || !navigator.onLine || Date.now() - (checked.get(date) ?? 0) < 10_000) return;
+  if (!token || !navigator.onLine || (reconciled.has(date) && Date.now() - (checked.get(date) ?? 0) < 10_000)) return;
   let timeout;
+  const restore = async () => {
+    if (!reconciled.has(date) && !queue.has(date)) {
+      const local = await adapter.read(date);
+      if (local && (Object.keys(local.entries).length || Object.keys(local.results).length)) {
+        queue.add(date);
+        persistQueue();
+      }
+    }
+    await syncDate(date, queue.has(date));
+  };
   try {
     await Promise.race([
-      syncDate(date, queue.has(date)),
+      restore(),
       new Promise(resolve => { timeout = window.setTimeout(resolve, 950); }),
     ]);
   } catch {} finally {
@@ -88,6 +99,7 @@ async function transferDay(date, send) {
     await call('day', 'PUT', { date }, { entries: local.entries, results: local.results }) :
     await call('day', 'GET', { date });
   checked.set(date, Date.now());
+  if (send) reconciled.add(date);
   if (body.day && await adapter.apply(date, body.day, mergeDailyRecords)) {
     for (const [frame, watching] of watched) {
       if (watching === date) frame.postMessage({ type: 'ABC_DAILY_SYNC_V1', date }, child);
@@ -135,6 +147,8 @@ async function connect(newToken) {
   localStorage.setItem(queueName, JSON.stringify([...queue]));
   localStorage.setItem(syncKeyName, newToken);
   token = newToken;
+  reconciled.clear();
+  checked.clear();
   showStatus();
   void synchronize();
 }
