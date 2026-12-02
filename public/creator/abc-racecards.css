@@ -123,6 +123,9 @@
 #abc-summary > .abc-actions { margin-bottom: .6rem; }
 
 .abc-race-columns { display: none; }
+#abc-races .abc-race-table { min-width: 31rem; }
+#abc-races .abc-race-table :is(th, td) { padding-inline: .45rem; }
+#abc-races .abc-race-table :is(th, td):nth-child(3) { display: none; }
 
 @media (hover: hover) and (pointer: fine) {
   .abc-race-columns {
@@ -153,8 +156,24 @@
     font-size: clamp(.75rem, 3.3vw, .92rem);
   }
   #abc-races .abc-race-table .abc-forms { min-width: 0; overflow-wrap: anywhere; }
-  #abc-races[data-columns="results"] .abc-race-table :is(th, td):is(:first-child, :nth-child(3), :nth-child(4), :nth-child(5)),
-  #abc-races[data-columns="bets"] .abc-race-table :is(th, td):nth-child(n+6) { display: none; }
+  #abc-races[data-columns="results"] .abc-race-table {
+    width: 100%;
+    table-layout: fixed;
+  }
+  #abc-races[data-columns="results"] .abc-race-table :is(th, td) {
+    padding-inline: .22rem;
+    font-size: clamp(.7rem, 3.45vw, .92rem);
+    white-space: normal !important;
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+  #abc-races[data-columns="results"] .abc-race-table th:nth-child(2) { width: 19%; }
+  #abc-races[data-columns="results"] .abc-race-table th:nth-child(7) { width: 21%; }
+  #abc-races[data-columns="results"] .abc-race-table :is(th, td):nth-child(8),
+  #abc-races[data-columns="bets"] .abc-race-table :is(th, td):is(:nth-child(4), :nth-child(6), :nth-child(7)) {
+    display: none;
+  }
+  #abc-races[data-columns="bets"] .abc-race-table :is(th, td):nth-child(3) { display: table-cell; }
 }
 
 
