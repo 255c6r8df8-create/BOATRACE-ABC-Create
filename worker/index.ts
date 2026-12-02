@@ -1,12 +1,27 @@
 import handler from "vinext/server/fetch-handler";
 import { syncRequest } from "./abc-sync";
+import { rosterResponse } from "../app/api/sns-entry/route";
 export { AbcSync } from "./abc-sync";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
-    if (new URL(request.url).pathname.startsWith("/api/abc-sync/")) return syncRequest(request, env);
+    const path = new URL(request.url).pathname;
+    if (path.startsWith("/api/abc-sync/")) return syncRequest(request, env);
+    if (path === "/api/sns-entry" && request.method === "GET" && env.ABC_SYNC) {
+      const namespace = env.ABC_SYNC;
+      const roster = (venue: string) => namespace.get(namespace.idFromName("public-roster:" + venue));
+      const url = (date: string) => "https://abc-sync.internal/official-roster?date=" + date;
+      return rosterResponse(request, {
+        async read(date, venue) {
+          return (await roster(venue).fetch(url(date))).json();
+        },
+        async write(date, venue, entries) {
+          await roster(venue).fetch(url(date), { method: "PUT", body: JSON.stringify(entries) });
+        },
+      }, task => ctx.waitUntil(task));
+    }
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.
