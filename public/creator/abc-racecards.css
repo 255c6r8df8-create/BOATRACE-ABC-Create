@@ -264,3 +264,16 @@
 .abc-entry-selection-title { display: block; color: #164c8d; }
 .abc-entry-forms { margin-top: .15rem; overflow-wrap: anywhere; font-weight: 650; }
 .abc-entry-result { margin-top: .3rem; color: var(--subtle); font-size: .82rem; }
+
+#abc-finish-summary .abc-finish-table {
+  min-width: 0;
+  width: 100%;
+}
+#abc-finish-summary .abc-finish-table :is(th, td) {
+  padding-inline: .35rem;
+  font-size: clamp(.74rem, 3.5vw, .92rem);
+}
+#abc-finish-summary .abc-finish-table :first-child {
+  white-space: normal !important;
+  word-break: normal;
+}
