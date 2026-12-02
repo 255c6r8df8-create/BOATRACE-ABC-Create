@@ -219,13 +219,19 @@ function render() {
     link.href = row.source;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    return [row.deadline || '―', { content: [link] }, raceColor(row.race), row.selection.pattern,
-      { className: 'abc-forms', content: [row.selection.forms.join(' ／ ') + '（' + row.selection.tickets.length + '点）'] },
-      { className: status === '的中' ? 'abc-hit' : '', content: [status] },
-      result?.status === 'confirmed' ? result.order.join('-') : '―',
-      result?.status === 'confirmed' ? yen(result.payout) : '―'];
+    const lead = [row.deadline || '―', { content: [link] }, raceColor(row.race)];
+    const pattern = row.selection.pattern;
+    const forms = { className: 'abc-forms', content: [row.selection.forms.join(' ／ ') + '（' + row.selection.tickets.length + '点）'] };
+    const decision = { className: status === '的中' ? 'abc-hit' : '', content: [status] };
+    const finish = result?.status === 'confirmed' ? result.order.join('-') : '―';
+    const payout = result?.status === 'confirmed' ? yen(result.payout) : '―';
+    return extractMode ? [...lead, pattern, forms, decision, finish, payout] :
+      [...lead, decision, pattern, finish, payout, forms];
   }
 
+  const columns = extractMode ?
+    ['締切', '場・R', '色', 'パターン', '買い目（艇番）', '照合', '結果', '配当'] :
+    ['締切', '場・R', '色', '照合', 'パターン', '結果', '配当', '買い目（艇番）'];
   const list = $('abc-races');
   list.replaceChildren();
   for (const [category, label] of Object.entries(groups)) {
@@ -239,7 +245,7 @@ function render() {
     if (rows.length) {
       const scroll = document.createElement('div');
       scroll.className = 'abc-table-wrap';
-      const raceTable = table(['締切', '場・R', '色', 'パターン', '買い目（艇番）', '照合', '結果', '配当'], rows.map(raceRow));
+      const raceTable = table(columns, rows.map(raceRow));
       raceTable.className = 'abc-race-table';
       scroll.append(raceTable);
       section.append(scroll);
