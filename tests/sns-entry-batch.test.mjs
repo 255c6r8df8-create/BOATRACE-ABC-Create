@@ -59,3 +59,24 @@ assert.equal(cached.boats[0].source,entry.source);
 assert.equal(attempts.length,before+2);
 await get('race=2');
 assert.equal(attempts.length,before+3);
+
+// Shared verified rosters survive a request from a different network cache.
+const sharedRows = new Map();
+const shared = {
+  async read(date, venue) { return sharedRows.get(date + venue) ?? []; },
+  async write(date, venue, entries) { sharedRows.set(date + venue, entries); },
+};
+const req = query => new Request('https://example.org/api/sns-entry?date=2026-11-26&venue=17&' + query);
+responses.clear();
+const coldStart = attempts.length;
+const phone = await (await route.rosterResponse(req('races=1,3'), shared)).json();
+assert.equal(attempts.length, coldStart + 2);
+responses.clear();
+const pc = await (await route.rosterResponse(req('races=1,3&view=cached'), shared)).json();
+assert.deepEqual(pc.entries, phone.entries);
+assert.equal(attempts.length, coldStart + 2);
+const extracted = await (await route.rosterResponse(req('races=1,3&view=abc'), shared)).json();
+assert.deepEqual(extracted.entries.map(entry=>entry.boats[0]), [
+  {lane:1,nationalTwo:'42.11'}, {lane:1,nationalTwo:'42.11'},
+]);
+assert.equal(attempts.length, coldStart + 2);

@@ -251,10 +251,32 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     } catch {}
   }
 
+  async function readSharedEntries(view) {
+    const wanted = view.wanted.filter(race => !view.entries.has(race));
+    if (!wanted.length) return;
+    try {
+      const data = await api('sns-entry', { date: view.date, venue: view.venue, races: wanted.join(','), view: 'cached' });
+      if (data.date !== view.date || data.venue !== view.venue || !Array.isArray(data.entries)) return;
+      const updated = [];
+      for (const entry of data.entries) {
+        if (wanted.includes(entry?.race) && !view.entries.has(entry.race) && validEntry(entry, view.date, view.venue, entry.race)) {
+          view.entries.set(entry.race, entry);
+          updated.push(entry.race);
+        }
+      }
+      if (updated.length) {
+        writeCache(view);
+        updateCards(view, updated);
+      }
+    } catch {}
+  }
+
   async function refreshEntries(view, times) {
     const unsettled = view.wanted.filter(race => {
       const entry = view.entries.get(race);
-      return !entry || (view.date >= todayJapan() &&
+      const deadline = deadlineFor(view, race);
+      const ended = deadline && Date.parse(view.date + 'T' + deadline + ':00+09:00') <= Date.now();
+      return !entry || (!ended && view.date >= todayJapan() &&
         Date.now() - (Date.parse(entry.retrievedAt) || 0) > 5 * 60_000);
     });
     if (!unsettled.length) return;
@@ -308,7 +330,9 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       view.failed.clear();
       view.timesRequest ??= refreshTimes(view).finally(() => { view.timesRequest = undefined; });
       const times = view.timesRequest;
-      void refreshEntries(view, times).finally(() => {
+      const shared = readSharedEntries(view);
+      const firstUpdate = Promise.race([shared, new Promise(resolve => window.setTimeout(resolve, 800))]);
+      void firstUpdate.then(() => refreshEntries(view, times)).finally(() => {
         view.loading = false;
         if (activeView !== view) return;
         const missing = view.wanted.filter(race => !view.entries.has(race));

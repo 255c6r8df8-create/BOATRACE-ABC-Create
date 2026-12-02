@@ -102,11 +102,12 @@ window.addEventListener('message',e=>{if(e.origin!==CHILD||!['results-frame','cr
     let db;
     try {
       if (message.action === 'save' && !validDay(message.day, message.expected)) throw Error('保存形式が不正です。');
+      watched.set(event.source, message.date);
+      if (message.action === 'read') await window.abcDailySync?.prepare?.(message.date);
       db = await openDatabase();
       const result = await accessDay(db, message);
-      reply({ ok: true, ...result });
-      watched.set(event.source, message.date);
       window.abcDailySync?.watch(message.date, message.action === 'save' && !result.conflict);
+      reply({ ok: true, ...result });
     } catch (error) {
       reply({ ok: false, error: error.message });
     } finally {

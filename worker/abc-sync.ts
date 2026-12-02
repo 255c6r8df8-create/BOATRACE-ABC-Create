@@ -98,8 +98,31 @@ export class AbcSync extends DurableObject {
     });
   }
 
+  private async officialRoster(request: Request, date: string) {
+    const sql = this.ctx.storage.sql;
+    sql.exec("CREATE TABLE IF NOT EXISTS official_rosters (date TEXT NOT NULL, race INTEGER NOT NULL, fetched TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (date, race))");
+    if (request.method === "PUT") {
+      const entries = await readBody(request) as { race: number; date: string; retrievedAt: string }[];
+      if (!Array.isArray(entries) || entries.length > 12) return fail("出走表を保存できません。", 400);
+      this.ctx.storage.transactionSync(() => {
+        const cutoff = new Date(Date.now() - 4 * 86_400_000).toISOString();
+        sql.exec("DELETE FROM official_rosters WHERE fetched < ?", cutoff);
+        for (const entry of entries) {
+          if (entry.date !== date || !Number.isInteger(entry.race) || entry.race < 1 || entry.race > 12 ||
+              !Number.isFinite(Date.parse(entry.retrievedAt))) continue;
+          sql.exec("INSERT INTO official_rosters VALUES (?,?,?,?) ON CONFLICT(date,race) DO UPDATE SET fetched=excluded.fetched,payload=excluded.payload WHERE excluded.fetched>=official_rosters.fetched",
+            date, entry.race, entry.retrievedAt, JSON.stringify(entry));
+        }
+      });
+      return new Response(null, { status: 204 });
+    }
+    const rows = [...sql.exec<{ payload: string }>("SELECT payload FROM official_rosters WHERE date = ?", date)];
+    return Response.json(rows.map(row => JSON.parse(row.payload)));
+  }
+
   async fetch(request: Request) {
     const url = new URL(request.url);
+    if (url.pathname === "/official-roster") return this.officialRoster(request, parseDate(url.searchParams.get("date")).iso);
     if (url.pathname === "/invite" || url.pathname === "/redeem") {
       return this.pairing(url.pathname.slice(1), request.headers.get("X-Abc-Client") || "unknown",
         request.headers.get("X-Abc-Value") || "");

@@ -10,6 +10,7 @@ const adapter = window.abcDailySyncStorage;
 const watched = adapter.watched;
 let token = '';
 const checked = new Map();
+const inFlight = new Map();
 let previousFailure = false;
 let running = false;
 let offerUntil = 0;
@@ -32,9 +33,11 @@ async function call(action, method, params, day, useToken = token) {
   url.search = new URLSearchParams(params);
   const headers = {};
   if (useToken) headers.Authorization = 'Bearer ' + useToken;
-  if (day) headers['Content-Type'] = 'application/json';
+  const payload = day ? JSON.stringify(day) : undefined;
+  if (payload) headers['Content-Type'] = 'application/json';
   const response = await fetch(url, {
-    method, headers, body: day ? JSON.stringify(day) : undefined,
+    method, headers, body: payload,
+    keepalive: Boolean(payload && new TextEncoder().encode(payload).byteLength < 60_000),
     cache: 'no-store', signal: AbortSignal.timeout(8_000),
   });
   const body = await response.json();
@@ -55,10 +58,31 @@ function watch(date, writing) {
     queue.add(date);
     persistQueue();
   }
-  if (writing || Date.now() - (checked.get(date) ?? 0) >= 10_000) void synchronize();
+  if (writing || Date.now() - (checked.get(date) ?? 0) >= 10_000) void synchronize(false, writing);
 }
 
-async function syncDate(date, send) {
+function syncDate(date, send) {
+  const pending = inFlight.get(date);
+  if (pending) return pending;
+  const task = transferDay(date, send).finally(() => inFlight.delete(date));
+  inFlight.set(date, task);
+  return task;
+}
+
+async function prepare(date) {
+  if (!token || !navigator.onLine || Date.now() - (checked.get(date) ?? 0) < 10_000) return;
+  let timeout;
+  try {
+    await Promise.race([
+      syncDate(date, queue.has(date)),
+      new Promise(resolve => { timeout = window.setTimeout(resolve, 950); }),
+    ]);
+  } catch {} finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+async function transferDay(date, send) {
   const local = send ? await adapter.read(date) : null;
   const body = send && local ?
     await call('day', 'PUT', { date }, { entries: local.entries, results: local.results }) :
@@ -76,15 +100,15 @@ async function syncDate(date, send) {
   if (send) queue.delete(date);
 }
 
-async function synchronize(refresh = false) {
-  if (!token || !adapter || running || document.visibilityState === 'hidden' || !navigator.onLine) return;
+async function synchronize(refresh = false, flush = false) {
+  if (!token || !adapter || running || (!flush && document.visibilityState === 'hidden') || !navigator.onLine) return;
   running = true;
   let failed = false;
   try {
     const visibleDates = [...new Set([...watched].filter(([frame]) =>
       ['creator-frame', 'results-frame'].some(id => !$(id).hidden && $(id).contentWindow === frame))
       .map(([, date]) => date))].filter(date => refresh || Date.now() - (checked.get(date) ?? 0) >= 10_000);
-    const dates = [...new Set([...visibleDates, ...queue])].slice(0, 8);
+    const dates = [...new Set(flush ? [...queue, ...visibleDates] : [...visibleDates, ...queue])].slice(0, 8);
     for (const date of dates) {
       try {
         await syncDate(date, queue.has(date));
@@ -156,6 +180,7 @@ $('abc-sync-join').addEventListener('submit', async event => {
   }
 });
 window.addEventListener('online', () => void synchronize(true));
+window.addEventListener('pagehide', () => { if (queue.size) void synchronize(false, true); });
 document.addEventListener('visibilitychange', () => void synchronize(true));
 window.setInterval(() => {
   if (offerUntil && Date.now() > offerUntil) $('abc-sync-offer').hidden = true;
@@ -163,5 +188,5 @@ window.setInterval(() => {
 }, 10_000);
 showStatus();
 
-window.abcDailySync = { watch };
+window.abcDailySync = { watch, prepare };
 void synchronize();
