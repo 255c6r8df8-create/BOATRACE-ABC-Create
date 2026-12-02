@@ -1,6 +1,7 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261128-results';
 import { mountRaceCards } from './abc-racecards.js?v=20261202-shared-rosters';
+import { formationOrders, reportCFormation } from './abc-c-formation.mjs?v=20261203';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
@@ -51,7 +52,16 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       <div id="abc-card-list"></div>
     </div>
   </section>
-  <div id="abc-summary" hidden>`}
+  <div id="abc-summary" hidden>
+  <section class="panel" aria-labelledby="abc-c-formation-title">
+    <h2 id="abc-c-formation-title">Cの買い目検証</h2>
+    <form id="abc-c-formation">
+      <label>買い目（4艇を内側から順に1〜4）<input id="abc-c-formation-input" value="123-1234-1234" maxlength="14" inputmode="text" autocapitalize="off" required></label>
+      <button type="submit">11月27日以降を集計</button>
+    </form>
+    <p id="abc-c-formation-status" role="status" aria-live="polite"></p>
+    <div id="abc-c-formation-report" class="abc-table-wrap"></div>
+  </section>`}
   <section class="panel">
     <h2>ABCレース一覧 <span id="abc-count"></span></h2>
     <div class="abc-filters">
@@ -339,6 +349,56 @@ async function pool(items, limit, run) {
     while (cursor < items.length) await run(items[cursor++]);
   }));
 }
+
+$('abc-c-formation')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button');
+  const input = $('abc-c-formation-input');
+  const status = $('abc-c-formation-status');
+  const output = $('abc-c-formation-report');
+  output.replaceChildren();
+  const form = input.value.normalize('NFKC').trim();
+  let orders;
+  try {
+    orders = formationOrders(form);
+  } catch (error) {
+    status.textContent = error.message;
+    return;
+  }
+
+  button.disabled = true;
+  input.disabled = true;
+  status.textContent = '保存済みのレースを読み込んでいます…';
+  try {
+    const end = today();
+    const dates = [];
+    for (let time = Date.parse(firstDate); time <= Date.parse(end); time += 86400000) {
+      dates.push(new Date(time).toISOString().slice(0, 10));
+    }
+    const days = new Map();
+    await pool(dates, 4, async date => {
+      const saved = await accessDay(date);
+      if (saved.storageWarning?.includes('アプリ本体の保存分')) throw Error('一部の保存記録を確認できませんでした。');
+      days.set(date, saved);
+    });
+    const { races, hits, hitPayout, hitStake } = reportCFormation(days, orders, globalThis.ABCDaily.calculate);
+    const metrics = table(['指標', '集計結果'], [
+      ['的中率', pct(races ? hits / races * 100 : null) + '（' + hits + ' / ' + races + 'R）'],
+      ['的中時回収率', pct(hitStake ? hitPayout / hitStake * 100 : null)],
+      ['的中したレースの払戻', yen(hitPayout)],
+      ['的中したレースの投資', yen(hitStake)],
+    ]);
+    metrics.className = 'abc-finish-table';
+    output.append(metrics);
+    status.textContent = form + '（1R ' + orders.length + '点）／Cの4艇内決着 ' + races + 'R。' + firstDate + '〜' + end + 'の保存分。';
+  } catch (error) {
+    status.textContent = error.message || '保存済みの記録を集計できませんでした。';
+  } finally {
+    input.disabled = false;
+    button.disabled = false;
+    if (!busy) void loadDate(true);
+  }
+});
 
 async function save(date, changes) {
   try {
