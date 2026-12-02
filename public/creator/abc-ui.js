@@ -1,6 +1,7 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261128-results';
 import { mountRaceCards } from './abc-racecards.js?v=20261202-shared-rosters';
+import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
 const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
@@ -63,6 +64,11 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     </div>`}
     <div id="abc-races" data-columns="results"></div>
   </section>
+  ${extractMode ? '' : `<section id="abc-finish-summary" class="panel" hidden>
+    <h2>着順の日別集計</h2>
+    <div id="abc-finish-table" class="abc-table-wrap"></div>
+    <p class="abc-muted">Cはパターンの4艇に1〜3着がすべて含まれるレースを数えます。</p>
+  </section>`}
   <section id="category-totals" class="panel"><h2>ABCの日別集計</h2><div id="abc-daily-totals" class="abc-table-wrap"></div></section>
   <section id="color-totals" class="panel"><h2>色別集計</h2><div id="abc-color-totals" class="abc-table-wrap"></div>
     <p class="abc-muted">各買い目を1点100円とした集計です。的中率は照合済みの有効レースで計算します。</p>
@@ -272,6 +278,14 @@ function render() {
           pct(decided.length ? hits.length / decided.length * 100 : null),
           pct(stake ? payout / stake * 100 : null), yen(payout), yen(refund)];
       }));
+  }
+  if (!extractMode) {
+    const date = dateInput.value;
+    $('abc-finish-summary').hidden = !date || date < firstDate;
+    const records = races.map(row => ({ date, row, result: day.results[raceKey(row.venue, row.race)] }));
+    const rates = table(finishRateColumns, finishRateRows(records));
+    rates.className = 'abc-finish-table';
+    $('abc-finish-table').replaceChildren(rates);
   }
   $('abc-daily-totals').replaceChildren(totals(groups, row => row.selection.group));
   $('abc-color-totals').replaceChildren(totals(colors, row => raceColor(row.race)));
