@@ -282,7 +282,7 @@
   display: grid;
   gap: .5rem;
 }
-#abc-formation :is(input:not([type="checkbox"]), select) {
+#abc-formation :is(input:not([type="checkbox"]):not([type="radio"]), select) {
   display: block;
   width: 100%;
 }
@@ -333,4 +333,30 @@
   color: var(--accent-ink);
   white-space: nowrap;
   font-size: .8rem;
+}
+
+
+#abc-formation .abc-formation-period-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+#abc-formation .abc-formation-period-options label {
+  display: flex !important;
+  margin: 0 !important;
+  align-items: center;
+  gap: .35rem;
+  min-height: 44px;
+  padding: 0 .55rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  cursor: pointer;
+}
+#abc-formation .abc-formation-period-options label:has(input:checked) {
+  border-color: var(--accent);
+  background: #d8f2ed;
+}
+#abc-formation .abc-formation-period-options input {
+  margin: 0;
+  accent-color: var(--accent);
 }
