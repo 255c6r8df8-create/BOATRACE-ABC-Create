@@ -325,3 +325,12 @@
 #abc-formation-report .abc-formation-comparison td {
   vertical-align: top;
 }
+.abc-condition-priority:not([hidden]) {
+  margin-inline-start: auto;
+  padding: .1rem .4rem;
+  border-radius: .35rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  white-space: nowrap;
+  font-size: .8rem;
+}

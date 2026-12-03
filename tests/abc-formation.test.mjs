@@ -103,3 +103,22 @@ test('B 12 uses the lane selected by the shared retention rule', () => {
   assert.equal(selectThirdBoat('outside', []).lane, 6);
   assert.deepEqual(bFormationOrders('ten', 6), bFormationOrders('ten'));
 });
+
+test('prioritized conditions select one boat and only break ties with lower priorities', () => {
+  const boats = [
+    { lane: 2, nationalTwo: 48, averageST: 0.17 },
+    { lane: 3, nationalTwo: 42, averageST: 0.15 },
+    { lane: 5, motorTwo: 34 },
+    { lane: 6, motorTwo: 42 },
+  ];
+  assert.deepEqual(selectAFormation(['nationalTwo', 'averageST'], ['motorTwo', 'inside'], boats).orders,
+    ['123', '124', '126']);
+  assert.deepEqual(selectAFormation(['averageST', 'nationalTwo'], ['inside', 'motorTwo'], boats).orders,
+    ['132', '134', '135']);
+  const tiedFirst = [{ ...boats[0], nationalTwo: 42 }, ...boats.slice(1)];
+  assert.equal(selectASecond(['nationalTwo', 'averageST'], tiedFirst).lane, 3);
+  assert.equal(selectASecond(['nationalTwo', 'officialAbility'], tiedFirst).status, 'missing');
+  assert.equal(selectASecond(['officialAbility', 'nationalTwo'], boats).status, 'missing');
+  assert.equal(selectASecond(['nationalTwo', 'averageST'], [{ ...tiedFirst[0], averageST: 0.15 }, tiedFirst[1]]).status, 'tied');
+  assert.equal(selectThirdBoat(['motorTwo', 'inside'], [{ lane: 5, motorTwo: 42 }, boats[3]]).lane, 5);
+});

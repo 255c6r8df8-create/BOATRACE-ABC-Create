@@ -27,22 +27,34 @@ function compareBoats(criterion, boats, first, second) {
   return { status: 'selected', lane: firstWins ? first : second };
 }
 
-export function selectASecond(criterion, boats) {
-  if (!Object.hasOwn(secondPlaceCriteria, criterion)) throw Error('2着の比較条件を選んでください。');
-  return compareBoats(criterion, boats, 2, 3);
+function selectByPriority(criteria, compare) {
+  for (const criterion of Array.isArray(criteria) ? criteria : [criteria]) {
+    const result = compare(criterion);
+    if (result.status !== 'tied') return result;
+  }
+  return { status: 'tied' };
 }
 
-export function selectThirdBoat(criterion, boats) {
-  if (!Object.hasOwn(thirdPlaceCriteria, criterion)) throw Error('3着に残す条件を選んでください。');
-  if (criterion === 'inside') return { status: 'selected', lane: 5 };
-  if (criterion === 'outside') return { status: 'selected', lane: 6 };
-  return compareBoats(criterion, boats, 5, 6);
+export function selectASecond(criteria, boats) {
+  return selectByPriority(criteria, criterion => {
+    if (!Object.hasOwn(secondPlaceCriteria, criterion)) throw Error('2着の比較条件を選んでください。');
+    return compareBoats(criterion, boats, 2, 3);
+  });
 }
 
-export function selectAFormation(secondCriterion, thirdCriterion, boats) {
-  const second = selectASecond(secondCriterion, boats);
+export function selectThirdBoat(criteria, boats) {
+  return selectByPriority(criteria, criterion => {
+    if (!Object.hasOwn(thirdPlaceCriteria, criterion)) throw Error('3着に残す条件を選んでください。');
+    if (criterion === 'inside') return { status: 'selected', lane: 5 };
+    if (criterion === 'outside') return { status: 'selected', lane: 6 };
+    return compareBoats(criterion, boats, 5, 6);
+  });
+}
+
+export function selectAFormation(secondCriteria, thirdCriteria, boats) {
+  const second = selectASecond(secondCriteria, boats);
   if (second.status !== 'selected') return second;
-  const third = selectThirdBoat(thirdCriterion, boats);
+  const third = selectThirdBoat(thirdCriteria, boats);
   if (third.status !== 'selected') return third;
   return {
     status: 'selected',
