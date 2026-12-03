@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { test } from 'node:test';
+import { formationOrders, reportFormation } from '../public/creator/abc-formation.mjs';
+
+const runtime = {};
+vm.runInNewContext(readFileSync(new URL('../public/creator/daily.js', import.meta.url), 'utf8'), runtime);
+const { calculate } = runtime.ABCDaily;
+
+test('relative formation excludes the outermost pattern lane from first place', () => {
+  const orders = formationOrders('123-1234-1234', 'C');
+  assert.equal(orders.length, 18);
+  assert.equal(orders.some(order => order.startsWith('4')), false);
+
+  const result = (order, payout, refunds = []) => ({ status: 'confirmed', order, payout, refunds });
+  const c = { selection: { group: 'C', pattern: '1245' } };
+  const day = {
+    entries: { a: c, b: c, c, d: c, e: c, f: { selection: { group: 'A', pattern: '1234' } } },
+    results: {
+      a: result([4, 5, 2], 4800), b: result([5, 4, 2], 6000), c: result([1, 2, 3], 2900),
+      d: { status: 'unconfirmed' }, e: result([2, 5, 4], 2400, [1]), f: result([1, 2, 3], 1800),
+    },
+  };
+  assert.deepEqual(reportFormation(new Map([['2026-11-27', day]]), 'C', orders, calculate), {
+    races: 3, hits: 2, hitPayout: 7200, hitStake: 3600,
+  });
+  assert.throws(() => formationOrders('1-1-1', 'C'));
+});
+
+test('A and B formations use physical lanes and include every confirmed race in the selected group', () => {
+  const orders = formationOrders('1-236-236', 'B');
+  assert.equal(orders.length, 6);
+  assert.throws(() => formationOrders('1-236-236', 'C'));
+
+  const result = (order, payout) => ({ status: 'confirmed', order, payout, refunds: [] });
+  const a = { selection: { group: 'A', pattern: '1234' } };
+  const b = { selection: { group: 'B', pattern: '1245' } };
+  const days = new Map([['2026-11-27', {
+    entries: { a, b, c: b, d: b },
+    results: { a: result([1, 2, 6], 6000), b: result([1, 6, 2], 3700),
+      c: result([6, 2, 1], 5300), d: { status: 'unconfirmed' } },
+  }]]);
+  assert.deepEqual(reportFormation(days, 'A', orders, calculate), {
+    races: 1, hits: 1, hitPayout: 6000, hitStake: 600,
+  });
+  assert.deepEqual(reportFormation(days, 'B', orders, calculate), {
+    races: 2, hits: 1, hitPayout: 3700, hitStake: 600,
+  });
+});

@@ -1,7 +1,7 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261128-results';
 import { mountRaceCards } from './abc-racecards.js?v=20261202-shared-rosters';
-import { formationOrders, reportCFormation } from './abc-c-formation.mjs?v=20261203';
+import { formationOrders, reportFormation } from './abc-formation.mjs?v=20261203';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
@@ -53,14 +53,15 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     </div>
   </section>
   <div id="abc-summary" hidden>
-  <section class="panel" aria-labelledby="abc-c-formation-title">
-    <h2 id="abc-c-formation-title">Cの買い目検証</h2>
-    <form id="abc-c-formation">
-      <label>買い目（4艇を内側から順に1〜4）<input id="abc-c-formation-input" value="123-1234-1234" maxlength="14" inputmode="text" autocapitalize="off" required></label>
+  <section class="panel" aria-labelledby="abc-formation-title">
+    <h2 id="abc-formation-title">ABCの買い目検証</h2>
+    <form id="abc-formation">
+      <label>区分<select id="abc-formation-group"><option value="A">A 本命</option><option value="B">B 中穴</option><option value="C" selected>C 穴</option></select></label>
+      <label><span id="abc-formation-label">買い目（4艇を内側から順に1〜4）</span><input id="abc-formation-input" value="123-1234-1234" maxlength="20" inputmode="text" autocapitalize="off" required></label>
       <button type="submit">11月27日以降を集計</button>
     </form>
-    <p id="abc-c-formation-status" role="status" aria-live="polite"></p>
-    <div id="abc-c-formation-report" class="abc-table-wrap"></div>
+    <p id="abc-formation-status" role="status" aria-live="polite"></p>
+    <div id="abc-formation-report" class="abc-table-wrap"></div>
   </section>`}
   <section class="panel">
     <h2>ABCレース一覧 <span id="abc-count"></span></h2>
@@ -350,17 +351,34 @@ async function pool(items, limit, run) {
   }));
 }
 
-$('abc-c-formation')?.addEventListener('submit', async event => {
+const formationGroup = $('abc-formation-group');
+const formationDrafts = { A: '', B: '', C: '123-1234-1234' };
+let lastFormationGroup = 'C';
+formationGroup?.addEventListener('change', () => {
+  const input = $('abc-formation-input');
+  formationDrafts[lastFormationGroup] = input.value;
+  lastFormationGroup = formationGroup.value;
+  input.value = formationDrafts[lastFormationGroup];
+  input.placeholder = lastFormationGroup === 'A' ? '例 1-234-234' :
+    lastFormationGroup === 'B' ? '例 1-234-2345' : '例 123-1234-1234';
+  $('abc-formation-label').textContent = lastFormationGroup === 'C' ?
+    '買い目（4艇を内側から順に1〜4）' : '買い目（実際の艇番1〜6）';
+  $('abc-formation-status').textContent = '';
+  $('abc-formation-report').replaceChildren();
+});
+
+$('abc-formation')?.addEventListener('submit', async event => {
   event.preventDefault();
   const button = event.currentTarget.querySelector('button');
-  const input = $('abc-c-formation-input');
-  const status = $('abc-c-formation-status');
-  const output = $('abc-c-formation-report');
+  const input = $('abc-formation-input');
+  const status = $('abc-formation-status');
+  const output = $('abc-formation-report');
   output.replaceChildren();
+  const group = formationGroup.value;
   const form = input.value.normalize('NFKC').trim();
   let orders;
   try {
-    orders = formationOrders(form);
+    orders = formationOrders(form, group);
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -368,6 +386,7 @@ $('abc-c-formation')?.addEventListener('submit', async event => {
 
   button.disabled = true;
   input.disabled = true;
+  formationGroup.disabled = true;
   status.textContent = '保存済みのレースを読み込んでいます…';
   try {
     const end = today();
@@ -381,7 +400,7 @@ $('abc-c-formation')?.addEventListener('submit', async event => {
       if (saved.storageWarning?.includes('アプリ本体の保存分')) throw Error('一部の保存記録を確認できませんでした。');
       days.set(date, saved);
     });
-    const { races, hits, hitPayout, hitStake } = reportCFormation(days, orders, globalThis.ABCDaily.calculate);
+    const { races, hits, hitPayout, hitStake } = reportFormation(days, group, orders, globalThis.ABCDaily.calculate);
     const metrics = table(['指標', '集計結果'], [
       ['的中率', pct(races ? hits / races * 100 : null) + '（' + hits + ' / ' + races + 'R）'],
       ['的中時回収率', pct(hitStake ? hitPayout / hitStake * 100 : null)],
@@ -390,10 +409,12 @@ $('abc-c-formation')?.addEventListener('submit', async event => {
     ]);
     metrics.className = 'abc-finish-table';
     output.append(metrics);
-    status.textContent = form + '（1R ' + orders.length + '点）／Cの4艇内決着 ' + races + 'R。' + firstDate + '〜' + end + 'の保存分。';
+    const scope = group === 'C' ? 'Cの4艇内決着' : group + 'の結果確定';
+    status.textContent = form + '（1R ' + orders.length + '点）／' + scope + ' ' + races + 'R。' + firstDate + '〜' + end + 'の保存分。';
   } catch (error) {
     status.textContent = error.message || '保存済みの記録を集計できませんでした。';
   } finally {
+    formationGroup.disabled = false;
     input.disabled = false;
     button.disabled = false;
     if (!busy) void loadDate(true);
