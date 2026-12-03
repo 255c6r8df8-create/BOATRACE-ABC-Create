@@ -5,7 +5,7 @@ export const secondPlaceCriteria = {
   motorTwo: 'モーター2連対率が高いほう',
 };
 
-export const thirdPlaceExclusionCriteria = {
+export const thirdPlaceCriteria = {
   ...secondPlaceCriteria,
   inside: '内側（5号艇）',
   outside: '外側（6号艇）',
@@ -32,22 +32,21 @@ export function selectASecond(criterion, boats) {
   return compareBoats(criterion, boats, 2, 3);
 }
 
-export function selectThirdExclusion(criterion, boats) {
-  if (!Object.hasOwn(thirdPlaceExclusionCriteria, criterion)) throw Error('3着から外す条件を選んでください。');
+export function selectThirdBoat(criterion, boats) {
+  if (!Object.hasOwn(thirdPlaceCriteria, criterion)) throw Error('3着に残す条件を選んでください。');
   if (criterion === 'inside') return { status: 'selected', lane: 5 };
   if (criterion === 'outside') return { status: 'selected', lane: 6 };
   return compareBoats(criterion, boats, 5, 6);
 }
 
-export function selectAFormation(secondCriterion, exclusionCriterion, boats) {
+export function selectAFormation(secondCriterion, thirdCriterion, boats) {
   const second = selectASecond(secondCriterion, boats);
   if (second.status !== 'selected') return second;
-  const exclusion = selectThirdExclusion(exclusionCriterion, boats);
-  if (exclusion.status !== 'selected') return exclusion;
-  const excluded = exclusion.lane;
+  const third = selectThirdBoat(thirdCriterion, boats);
+  if (third.status !== 'selected') return third;
   return {
     status: 'selected',
-    excluded,
-    orders: [5 - second.lane, 4, 11 - excluded].map(lane => '1' + second.lane + lane),
+    remaining: third.lane,
+    orders: [5 - second.lane, 4, third.lane].map(lane => '1' + second.lane + lane),
   };
 }
