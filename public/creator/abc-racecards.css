@@ -265,30 +265,30 @@
 .abc-entry-forms { margin-top: .15rem; overflow-wrap: anywhere; font-weight: 650; }
 .abc-entry-result { margin-top: .3rem; color: var(--subtle); font-size: .82rem; }
 
-:is(#abc-finish-summary, #abc-c-formation-report) .abc-finish-table {
+:is(#abc-finish-summary, #abc-formation-report) .abc-finish-table {
   min-width: 0;
   width: 100%;
 }
-:is(#abc-finish-summary, #abc-c-formation-report) .abc-finish-table :is(th, td) {
+:is(#abc-finish-summary, #abc-formation-report) .abc-finish-table :is(th, td) {
   padding-inline: .35rem;
   font-size: clamp(.74rem, 3.5vw, .92rem);
 }
-:is(#abc-finish-summary, #abc-c-formation-report) .abc-finish-table :first-child {
+:is(#abc-finish-summary, #abc-formation-report) .abc-finish-table :first-child {
   white-space: normal !important;
   word-break: normal;
 }
 
-#abc-c-formation {
+#abc-formation {
   display: grid;
   gap: .5rem;
 }
-#abc-c-formation input {
+#abc-formation :is(input, select) {
   display: block;
   width: 100%;
 }
-#abc-c-formation button {
+#abc-formation button {
   justify-self: start;
 }
-#abc-c-formation-status:empty {
+#abc-formation-status:empty {
   display: none;
 }

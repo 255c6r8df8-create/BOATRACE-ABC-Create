@@ -1,7 +1,11 @@
-export function formationOrders(value) {
+export function formationOrders(value, group) {
   const form = value.normalize('NFKC').trim();
-  if (!/^[1-4]{1,4}-[1-4]{1,4}-[1-4]{1,4}$/.test(form)) {
-    throw Error('1〜4を使い、123-1234-1234のように入力してください。');
+  const relative = group === 'C';
+  const format = relative ? /^[1-4]{1,4}-[1-4]{1,4}-[1-4]{1,4}$/ :
+    /^[1-6]{1,6}-[1-6]{1,6}-[1-6]{1,6}$/;
+  if (!format.test(form)) {
+    throw Error(relative ? '1〜4を使い、123-1234-1234のように入力してください。' :
+      '実際の艇番1〜6を使い、1-234-2345のように入力してください。');
   }
   const [first, second, third] = form.split('-');
   const orders = new Set();
@@ -16,23 +20,25 @@ export function formationOrders(value) {
   return [...orders];
 }
 
-export function reportCFormation(days, orders, calculate) {
+export function reportFormation(days, group, orders, calculate) {
+  const relative = group === 'C';
   const purchases = {};
   const results = {};
   for (const [date, day] of days) {
     for (const [key, row] of Object.entries(day.entries)) {
       const result = day.results[key];
-      const pattern = String(row.selection?.pattern ?? '');
-      if (row.selection?.group !== 'C' || !/^[1-6]{4}$/.test(pattern) ||
-          new Set(pattern).size !== 4 || result?.status !== 'confirmed') continue;
-      const lanes = [...pattern].sort();
+      if (row.selection?.group !== group || result?.status !== 'confirmed') continue;
       const finish = result.order;
       if (!Array.isArray(finish) || finish.length !== 3 || new Set(finish).size !== 3 ||
-          !finish.every(lane => Number.isInteger(lane) && lanes.includes(String(lane)))) continue;
+          !finish.every(lane => Number.isInteger(lane) && lane >= 1 && lane <= 6)) continue;
+      const pattern = String(row.selection.pattern ?? '');
+      const lanes = [...pattern].sort();
+      if (relative && (!/^[1-6]{4}$/.test(pattern) || new Set(lanes).size !== 4 ||
+          !finish.every(lane => lanes.includes(String(lane))))) continue;
 
       const id = date + '|' + key;
       purchases[id] = orders.map(order => ({
-        bet: [...order].map(position => lanes[Number(position) - 1]).join(''),
+        bet: relative ? [...order].map(position => lanes[Number(position) - 1]).join('') : order,
         amount: 100,
       }));
       results[id] = result;
