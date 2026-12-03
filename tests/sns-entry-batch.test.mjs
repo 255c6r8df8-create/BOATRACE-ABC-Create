@@ -80,3 +80,18 @@ assert.deepEqual(extracted.entries.map(entry=>entry.boats[0]), [
   {lane:1,nationalTwo:'42.11'}, {lane:1,nationalTwo:'42.11'},
 ]);
 assert.equal(attempts.length, coldStart + 2);
+
+const { parseEntry } = loadModule('lib/sns-entry.ts');
+const roster = `<title>出走表</title><a href="/owpc/pc/race/racelist?rno=1&jcd=17&hd=20261126">1R</a>
+<table><tr><th>登録番号</th><th>平均ST</th><th>全国</th><th>モーター</th></tr>${
+  Array.from({ length: 6 }, (_, i) => {
+    const registration = 4001 + i;
+    return `<tbody><tr><td>${i+1}</td><td></td><td>${registration} / A1 <a href="/owpc/pc/data/racersearch/profile?toban=${registration}">選手</a></td>
+      <td>F0 L0 0.15</td><td>6.00<br>42.11<br>63.21</td><td>5.30<br>38.20<br>59.70</td>
+      <td>42<br>${i === 1 ? '―' : '31.56'}<br>54.22</td><td>24<br>22.33<br>48.52</td></tr></tbody>`;
+  }).join('')
+}</table>`;
+const parsed = parseEntry(roster, '20261126', '17', 1);
+assert.equal(parsed[0].motorTwo, '31.56');
+assert.equal(parsed[1].motorTwo, null);
+assert.equal(parsed[0].nationalTwo, '42.11');

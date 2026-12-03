@@ -1,4 +1,4 @@
-export type EntryBoat={lane:number;registration:string;name:string;grade:string;branch:string|null;birthplace:string|null;averageST:string|null;nationalWin:string|null;nationalTwo:string|null;nationalThree:string|null};
+export type EntryBoat={lane:number;registration:string;name:string;grade:string;branch:string|null;birthplace:string|null;averageST:string|null;nationalWin:string|null;nationalTwo:string|null;nationalThree:string|null;motorTwo:string|null};
 const text=(html:string)=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/&amp;/gi,'&').replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&#x([a-f0-9]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16))).normalize('NFKC').replace(/\s+/g,' ').trim();
 const missing=/^[-―ー–—]$/;
 function metric(value:string,max:number):string|null{if(missing.test(value))return null;if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(value)||Number(value)>max)throw Error('公式出走表の数値形式を確認できません。');return value;}
@@ -22,7 +22,10 @@ export function parseEntry(html:string,stamp:string,venue:string,race:number):En
   const national=text(cells[4]).split(' ');if(national.length!==3)throw Error('全国成績の3項目を確認できません。');
   const [nationalWin,nationalTwo,nationalThree]=national.map((s,i)=>metric(s,i===0?10:100));
   if(nationalTwo!==null&&nationalThree!==null&&Number(nationalTwo)>Number(nationalThree))throw Error('全国成績の整合性を確認できません。');
-  boats.push({lane:Number(laneText),registration:id[1],name,grade:id[2],branch:home?.[1]??null,birthplace:home?.[2]??null,averageST:metric(st[1],1),nationalWin,nationalTwo,nationalThree});
+  const motor = text(cells[6]).match(/^\d{1,3}\s+(\S+)\s+\S+$/);
+  const motorRate = motor?.[1] ?? '';
+  const motorTwo = /^\d{1,3}(?:\.\d{1,2})?$/.test(motorRate) && Number(motorRate)<=100 ? motorRate : null;
+  boats.push({lane:Number(laneText),registration:id[1],name,grade:id[2],branch:home?.[1]??null,birthplace:home?.[2]??null,averageST:metric(st[1],1),nationalWin,nationalTwo,nationalThree,motorTwo});
  }
  if(boats.length!==6||new Set(boats.map(b=>b.lane)).size!==6||new Set(boats.map(b=>b.registration)).size!==6)throw Error('6艇の出走情報が揃っていません。');
  return boats.sort((a,b)=>a.lane-b.lane);

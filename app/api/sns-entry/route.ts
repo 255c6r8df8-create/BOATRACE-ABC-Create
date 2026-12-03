@@ -24,7 +24,7 @@ function fresh(entry: CachedEntry, abc: boolean) {
    Date.now()-fetched < (abc ? 60_000 : 300_000));
 }
 
-async function fetchEntry(date:ReturnType<typeof parseDate>,venue:string,race:number,abc:boolean,origin:string,
+async function fetchEntry(date:ReturnType<typeof parseDate>,venue:string,race:number,abc:boolean,origin:string,motor:boolean,
  shared: CachedEntry | undefined, fetchedEntries: CachedEntry[]): Promise<RosterResult> {
  const source=`https://www.boatrace.jp/owpc/pc/race/racelist?rno=${race}&jcd=${venue}&hd=${date.stamp}`;
  const identity={date:date.iso,venue,race,source};
@@ -36,7 +36,7 @@ async function fetchEntry(date:ReturnType<typeof parseDate>,venue:string,race:nu
    .then(response=>response?.json() as Promise<CachedEntry>|undefined).catch(()=>undefined);
   const reusable = [saved, shared].filter((entry): entry is CachedEntry =>
    Boolean(entry && entry.date===date.iso && entry.venue===venue && entry.race===race &&
-    entry.source===source && Array.isArray(entry.boats) && fresh(entry,abc)));
+    entry.source===source && Array.isArray(entry.boats) && (!motor || entry.boats.every(boat => Object.hasOwn(boat, 'motorTwo'))) && fresh(entry,abc)));
   const newest = reusable.sort((a,b)=>b.retrievedAt.localeCompare(a.retrievedAt))[0];
   if(newest) return newest;
   const html=await fetchOfficialHtml(source);
@@ -62,10 +62,11 @@ export async function rosterResponse(request:Request, shared?: RosterStore, back
  const batch=params.has('races');
  const abc=params.get('view')==='abc';
  const cached=params.get('view')==='cached';
+ const motor=params.get('view')==='motor';
  let date:ReturnType<typeof parseDate>,venue:string,races:number[];
  try{
   const raceParam=batch?'races':'race';
-  if([...params.keys()].some(key=>!['date','venue',raceParam,...(abc||cached?['view']:[])].includes(key)||params.getAll(key).length!==1))throw Error('選択項目が不正です。');
+  if([...params.keys()].some(key=>!['date','venue',raceParam,...(abc||cached||motor?['view']:[])].includes(key)||params.getAll(key).length!==1))throw Error('選択項目が不正です。');
   date=parseDate(params.get('date'));
   venue=parseVenue(params.get('venue'));
   const selected=params.get(raceParam);
@@ -88,7 +89,7 @@ export async function rosterResponse(request:Request, shared?: RosterStore, back
   while(next<races.length){
    const index=next++;
    const race=races[index];
-   entries[index]=await fetchEntry(date,venue,race,abc,origin,officialSaved.find(entry=>entry.race===race),fetched);
+   entries[index]=await fetchEntry(date,venue,race,abc,origin,motor,officialSaved.find(entry=>entry.race===race),fetched);
   }
  }
  await Promise.all(Array.from({length:Math.min(4,races.length)},load));

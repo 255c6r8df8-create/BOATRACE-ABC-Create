@@ -292,3 +292,14 @@
 #abc-formation-status:empty {
   display: none;
 }
+
+#abc-a-condition {
+  min-inline-size: 0;
+  margin: 0;
+  padding: .4rem .55rem .6rem;
+  border: 1px solid var(--line);
+}
+#abc-a-condition:not([hidden]) {
+  display: grid;
+  gap: .45rem;
+}
