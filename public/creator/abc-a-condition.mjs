@@ -32,19 +32,19 @@ export function selectASecond(criterion, boats) {
   return compareBoats(criterion, boats, 2, 3);
 }
 
+export function selectThirdExclusion(criterion, boats) {
+  if (!Object.hasOwn(thirdPlaceExclusionCriteria, criterion)) throw Error('3着から外す条件を選んでください。');
+  if (criterion === 'inside') return { status: 'selected', lane: 5 };
+  if (criterion === 'outside') return { status: 'selected', lane: 6 };
+  return compareBoats(criterion, boats, 5, 6);
+}
+
 export function selectAFormation(secondCriterion, exclusionCriterion, boats) {
-  if (!Object.hasOwn(thirdPlaceExclusionCriteria, exclusionCriterion)) throw Error('3着から外す条件を選んでください。');
   const second = selectASecond(secondCriterion, boats);
   if (second.status !== 'selected') return second;
-
-  let excluded;
-  if (exclusionCriterion === 'inside' || exclusionCriterion === 'outside') {
-    excluded = exclusionCriterion === 'inside' ? 5 : 6;
-  } else {
-    const comparison = compareBoats(exclusionCriterion, boats, 5, 6);
-    if (comparison.status !== 'selected') return comparison;
-    excluded = comparison.lane;
-  }
+  const exclusion = selectThirdExclusion(exclusionCriterion, boats);
+  if (exclusion.status !== 'selected') return exclusion;
+  const excluded = exclusion.lane;
   return {
     status: 'selected',
     excluded,

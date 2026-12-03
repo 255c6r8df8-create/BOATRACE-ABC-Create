@@ -25,9 +25,11 @@ export function formationOrders(value, group) {
   return [...orders];
 }
 
-export function bFormationOrders(variant) {
+export function bFormationOrders(variant, remainingLane = 5) {
   if (!Object.hasOwn(bFormations, variant)) throw Error('Bの買い目を選んでください。');
-  return [...new Set(bFormations[variant].flatMap(form => formationOrders(form, 'B')))];
+  if (![5, 6].includes(remainingLane)) throw Error('5号艇か6号艇を指定してください。');
+  const forms = bFormations[variant].map(form => form.replaceAll('5', String(remainingLane)));
+  return [...new Set(forms.flatMap(form => formationOrders(form, 'B')))];
 }
 
 export function reportFormation(days, group, formation, calculate) {
