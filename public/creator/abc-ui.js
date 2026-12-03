@@ -1,6 +1,7 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261128-results';
 import { mountRaceCards } from './abc-racecards.js?v=20261202-shared-rosters';
+import { secondPlaceCriteria, selectASecond } from './abc-a-condition.mjs?v=20261203';
 import { formationOrders, reportFormation } from './abc-formation.mjs?v=20261203';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
 
@@ -57,6 +58,19 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <h2 id="abc-formation-title">ABCの買い目検証</h2>
     <form id="abc-formation">
       <label>区分<select id="abc-formation-group"><option value="A">A 本命</option><option value="B">B 中穴</option><option value="C" selected>C 穴</option></select></label>
+      <fieldset id="abc-a-condition" hidden disabled>
+        <legend>1着は1号艇固定</legend>
+        <label>2着の条件（2号艇と3号艇を比較）<select id="abc-a-second" required>
+          <option value="">選んでください</option>
+          ${Object.entries(secondPlaceCriteria).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
+        </select></label>
+        <label>3着に入れる艇<select id="abc-a-third" required>
+          <option value="">選んでください</option>
+          <option value="other-and-four">2着に選ばれなかった艇と4号艇（2点）</option>
+          <option value="other">2着に選ばれなかった艇だけ（1点）</option>
+          <option value="four">4号艇だけ（1点）</option>
+        </select></label>
+      </fieldset>
       <label><span id="abc-formation-label">買い目（4艇を内側から順に1〜4）</span><input id="abc-formation-input" value="123-1234-1234" maxlength="20" inputmode="text" autocapitalize="off" required></label>
       <button type="submit">11月27日以降を集計</button>
     </form>
@@ -352,20 +366,85 @@ async function pool(items, limit, run) {
 }
 
 const formationGroup = $('abc-formation-group');
-const formationDrafts = { A: '', B: '', C: '123-1234-1234' };
+const formationDrafts = { B: '', C: '123-1234-1234' };
 let lastFormationGroup = 'C';
 formationGroup?.addEventListener('change', () => {
   const input = $('abc-formation-input');
-  formationDrafts[lastFormationGroup] = input.value;
+  if (lastFormationGroup !== 'A') formationDrafts[lastFormationGroup] = input.value;
   lastFormationGroup = formationGroup.value;
-  input.value = formationDrafts[lastFormationGroup];
-  input.placeholder = lastFormationGroup === 'A' ? '例 1-234-234' :
-    lastFormationGroup === 'B' ? '例 1-234-2345' : '例 123-1234-1234';
+  const isA = lastFormationGroup === 'A';
+  const condition = $('abc-a-condition');
+  condition.hidden = !isA;
+  condition.disabled = !isA;
+  input.closest('label').hidden = isA;
+  input.disabled = isA;
+  input.value = formationDrafts[lastFormationGroup] ?? '';
+  input.placeholder = lastFormationGroup === 'B' ? '例 1-234-2345' : '例 123-1234-1234';
   $('abc-formation-label').textContent = lastFormationGroup === 'C' ?
     '買い目（4艇を内側から順に1〜4）' : '買い目（実際の艇番1〜6）';
   $('abc-formation-status').textContent = '';
   $('abc-formation-report').replaceChildren();
 });
+
+async function loadAFormation(days, criterion, third) {
+  if (criterion === 'officialAbility') await import('./fixed-base-b6.js?v=20261125-ab');
+  const ability = criterion === 'officialAbility' ? globalThis.ABCFixedBaseB6 : null;
+  const selections = new Map();
+  const jobs = [];
+  const skipped = { missing: 0, tied: 0 };
+
+  function decide(id, boats) {
+    const selected = selectASecond(criterion, boats);
+    if (selected.status !== 'selected') {
+      skipped[selected.status]++;
+      return;
+    }
+    const second = selected.lane;
+    const other = 5 - second;
+    const candidates = third === 'other-and-four' ? [other, 4] : [third === 'other' ? other : 4];
+    selections.set(id, candidates.map(lane => '1' + second + lane));
+  }
+
+  for (const [date, day] of days) {
+    const byVenue = new Map();
+    for (const [key, row] of Object.entries(day.entries)) {
+      if (row.selection?.group !== 'A' || row.selection.pattern !== '1234' ||
+          day.results[key]?.status !== 'confirmed') continue;
+      const id = date + '|' + key;
+      if (criterion === 'nationalTwo' && Array.isArray(row.selection.ranked)) {
+        const boats = row.selection.ranked.map(({ lane, rate }) => ({ lane, nationalTwo: rate }));
+        if (selectASecond(criterion, boats).status !== 'missing') {
+          decide(id, boats);
+          continue;
+        }
+      }
+      const wanted = byVenue.get(row.venue) ?? [];
+      wanted.push({ id, race: row.race });
+      byVenue.set(row.venue, wanted);
+    }
+    for (const [venue, wanted] of byVenue) jobs.push({ date, venue, wanted });
+  }
+
+  await pool(jobs, 4, async ({ date, venue, wanted }) => {
+    const params = { date, venue, races: wanted.map(row => row.race).join(',') };
+    if (criterion === 'motorTwo') params.view = 'motor';
+    const data = await api('sns-entry', params).catch(() => null);
+    const entries = data?.date === date && data.venue === venue && Array.isArray(data.entries) ?
+      new Map(data.entries.map(entry => [entry.race, entry])) : new Map();
+    for (const { race, id } of wanted) {
+      const entry = entries.get(race);
+      let boats = !entry?.error && entry?.date === date && entry.venue === venue &&
+        Array.isArray(entry.boats) ? entry.boats : [];
+      if (ability) {
+        boats = boats.map(boat => ({
+          ...boat, officialAbility: ability.abilityFor(boat.registration, date),
+        }));
+      }
+      decide(id, boats);
+    }
+  });
+  return { selections, skipped };
+}
 
 $('abc-formation')?.addEventListener('submit', async event => {
   event.preventDefault();
@@ -375,10 +454,14 @@ $('abc-formation')?.addEventListener('submit', async event => {
   const output = $('abc-formation-report');
   output.replaceChildren();
   const group = formationGroup.value;
+  const isA = group === 'A';
+  const condition = $('abc-a-condition');
+  const criterion = $('abc-a-second').value;
+  const third = $('abc-a-third').value;
   const form = input.value.normalize('NFKC').trim();
   let orders;
   try {
-    orders = formationOrders(form, group);
+    if (!isA) orders = formationOrders(form, group);
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -387,6 +470,7 @@ $('abc-formation')?.addEventListener('submit', async event => {
   button.disabled = true;
   input.disabled = true;
   formationGroup.disabled = true;
+  condition.disabled = true;
   status.textContent = '保存済みのレースを読み込んでいます…';
   try {
     const end = today();
@@ -400,7 +484,15 @@ $('abc-formation')?.addEventListener('submit', async event => {
       if (saved.storageWarning?.includes('アプリ本体の保存分')) throw Error('一部の保存記録を確認できませんでした。');
       days.set(date, saved);
     });
-    const { races, hits, hitPayout, hitStake } = reportFormation(days, group, orders, globalThis.ABCDaily.calculate);
+    let orderSource = orders;
+    let skipped;
+    if (isA) {
+      status.textContent = '2・3号艇の比較に必要な出走表を確認しています…';
+      const analysis = await loadAFormation(days, criterion, third);
+      orderSource = id => analysis.selections.get(id);
+      skipped = analysis.skipped;
+    }
+    const { races, hits, hitPayout, hitStake } = reportFormation(days, group, orderSource, globalThis.ABCDaily.calculate);
     const metrics = table(['指標', '集計結果'], [
       ['的中率', pct(races ? hits / races * 100 : null) + '（' + hits + ' / ' + races + 'R）'],
       ['的中時回収率', pct(hitStake ? hitPayout / hitStake * 100 : null)],
@@ -410,12 +502,17 @@ $('abc-formation')?.addEventListener('submit', async event => {
     metrics.className = 'abc-finish-table';
     output.append(metrics);
     const scope = group === 'C' ? 'Cの4艇内決着' : group + 'の結果確定';
-    status.textContent = form + '（1R ' + orders.length + '点）／' + scope + ' ' + races + 'R。' + firstDate + '〜' + end + 'の保存分。';
+    const period = firstDate + '〜' + end + 'の保存分。';
+    status.textContent = isA ?
+      secondPlaceCriteria[criterion] + '（1R ' + (third === 'other-and-four' ? 2 : 1) + '点）／対象 ' + races +
+        'R。同値 ' + skipped.tied + 'R、データ不足 ' + skipped.missing + 'R。' + period :
+      form + '（1R ' + orders.length + '点）／' + scope + ' ' + races + 'R。' + period;
   } catch (error) {
     status.textContent = error.message || '保存済みの記録を集計できませんでした。';
   } finally {
     formationGroup.disabled = false;
-    input.disabled = false;
+    input.disabled = isA;
+    condition.disabled = !isA;
     button.disabled = false;
     if (!busy) void loadDate(true);
   }

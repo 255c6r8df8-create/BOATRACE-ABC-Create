@@ -20,7 +20,7 @@ export function formationOrders(value, group) {
   return [...orders];
 }
 
-export function reportFormation(days, group, orders, calculate) {
+export function reportFormation(days, group, formation, calculate) {
   const relative = group === 'C';
   const purchases = {};
   const results = {};
@@ -37,6 +37,8 @@ export function reportFormation(days, group, orders, calculate) {
           !finish.every(lane => lanes.includes(String(lane))))) continue;
 
       const id = date + '|' + key;
+      const orders = typeof formation === 'function' ? formation(id) : formation;
+      if (!orders?.length) continue;
       purchases[id] = orders.map(order => ({
         bet: relative ? [...order].map(position => lanes[Number(position) - 1]).join('') : order,
         amount: 100,

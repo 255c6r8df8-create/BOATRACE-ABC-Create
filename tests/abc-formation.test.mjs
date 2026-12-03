@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
+import { selectASecond } from '../public/creator/abc-a-condition.mjs';
 import { formationOrders, reportFormation } from '../public/creator/abc-formation.mjs';
 
 const runtime = {};
@@ -47,4 +48,17 @@ test('A and B formations use physical lanes and include every confirmed race in 
   assert.deepEqual(reportFormation(days, 'B', orders, calculate), {
     races: 2, hits: 1, hitPayout: 3700, hitStake: 600,
   });
+});
+
+test('A can compare the same pair using any of the four pre-race metrics', () => {
+  const boats = [
+    { lane: 2, nationalTwo: '41.20', averageST: '0.17', officialAbility: 56, motorTwo: '28.1' },
+    { lane: 3, nationalTwo: '42.15', averageST: '0.22', officialAbility: 49, motorTwo: '36.5' },
+  ];
+  assert.deepEqual(selectASecond('nationalTwo', boats), { status: 'selected', lane: 3 });
+  assert.deepEqual(selectASecond('averageST', boats), { status: 'selected', lane: 2 });
+  assert.deepEqual(selectASecond('officialAbility', boats), { status: 'selected', lane: 2 });
+  assert.deepEqual(selectASecond('motorTwo', boats), { status: 'selected', lane: 3 });
+  assert.deepEqual(selectASecond('motorTwo', [{ ...boats[0], motorTwo: '36.50' }, boats[1]]), { status: 'tied' });
+  assert.deepEqual(selectASecond('averageST', [boats[0], { ...boats[1], averageST: null }]), { status: 'missing' });
 });
