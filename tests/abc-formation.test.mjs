@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
 import { selectAFormation, selectASecond } from '../public/creator/abc-a-condition.mjs';
-import { formationOrders, reportFormation } from '../public/creator/abc-formation.mjs';
+import { bFormationOrders, formationOrders, reportFormation } from '../public/creator/abc-formation.mjs';
 
 const runtime = {};
 vm.runInNewContext(readFileSync(new URL('../public/creator/daily.js', import.meta.url), 'utf8'), runtime);
@@ -82,4 +82,13 @@ test('A excludes one of lanes 5 and 6 and leaves three third-place tickets', () 
   assert.equal(selectAFormation('nationalTwo', 'nationalTwo', boats).excluded, 6);
   assert.equal(selectAFormation('nationalTwo', 'motorTwo', boats.slice(0, 3)).status, 'missing');
   assert.equal(selectAFormation('nationalTwo', 'motorTwo', [...boats.slice(0, 3), { ...boats[3], motorTwo: '39.00' }]).status, 'tied');
+});
+
+test('B preset formations combine both head positions without duplicate tickets', () => {
+  assert.deepEqual([...bFormationOrders('ten')].sort(), [
+    '123', '124', '132', '134', '142', '143', '213', '214', '312', '314',
+  ]);
+  assert.deepEqual([...bFormationOrders('twelve')].sort(), [
+    '123', '124', '125', '132', '134', '135', '213', '214', '215', '312', '314', '315',
+  ]);
 });
