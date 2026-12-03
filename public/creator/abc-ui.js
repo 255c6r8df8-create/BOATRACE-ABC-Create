@@ -477,8 +477,6 @@ async function loadConditionalFormations(days, group, configurations) {
   for (const config of configurations) {
     config.selections = new Map();
     config.skipped = { missing: 0, tied: 0 };
-    config.useSavedRates = config.secondCriteria.every(criterion => criterion === 'nationalTwo') &&
-      config.thirdCriteria.every(criterion => ['nationalTwo', 'inside', 'outside'].includes(criterion));
   }
   for (const [date, day] of days) {
     const byVenue = new Map();
@@ -488,7 +486,7 @@ async function loadConditionalFormations(days, group, configurations) {
       const id = date + '|' + key;
       const ranked = Array.isArray(row.selection.ranked) ? row.selection.ranked : [];
       const boats = ranked.map(({ lane, rate }) => ({ lane, nationalTwo: rate }));
-      const pending = configurations.filter(config => !config.useSavedRates || !record(config, id, boats, true));
+      const pending = configurations.filter(config => !record(config, id, boats, true));
       if (!pending.length) continue;
       const wanted = byVenue.get(row.venue) ?? [];
       wanted.push({ id, race: row.race, pending });
