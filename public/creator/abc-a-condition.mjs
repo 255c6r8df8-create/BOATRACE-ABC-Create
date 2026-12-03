@@ -5,6 +5,12 @@ export const secondPlaceCriteria = {
   motorTwo: 'モーター2連対率が高いほう',
 };
 
+export const thirdPlaceExclusionCriteria = {
+  ...secondPlaceCriteria,
+  inside: '内側（5号艇）',
+  outside: '外側（6号艇）',
+};
+
 function metric(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/.test(value)) return null;
@@ -12,12 +18,36 @@ function metric(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function compareBoats(criterion, boats, first, second) {
+  const a = metric(boats.find(boat => boat.lane === first)?.[criterion]);
+  const b = metric(boats.find(boat => boat.lane === second)?.[criterion]);
+  if (a === null || b === null) return { status: 'missing' };
+  if (a === b) return { status: 'tied' };
+  const firstWins = criterion === 'averageST' ? a < b : a > b;
+  return { status: 'selected', lane: firstWins ? first : second };
+}
+
 export function selectASecond(criterion, boats) {
   if (!Object.hasOwn(secondPlaceCriteria, criterion)) throw Error('2着の比較条件を選んでください。');
-  const two = metric(boats.find(boat => boat.lane === 2)?.[criterion]);
-  const three = metric(boats.find(boat => boat.lane === 3)?.[criterion]);
-  if (two === null || three === null) return { status: 'missing' };
-  if (two === three) return { status: 'tied' };
-  const twoWins = criterion === 'averageST' ? two < three : two > three;
-  return { status: 'selected', lane: twoWins ? 2 : 3 };
+  return compareBoats(criterion, boats, 2, 3);
+}
+
+export function selectAFormation(secondCriterion, exclusionCriterion, boats) {
+  if (!Object.hasOwn(thirdPlaceExclusionCriteria, exclusionCriterion)) throw Error('3着から外す条件を選んでください。');
+  const second = selectASecond(secondCriterion, boats);
+  if (second.status !== 'selected') return second;
+
+  let excluded;
+  if (exclusionCriterion === 'inside' || exclusionCriterion === 'outside') {
+    excluded = exclusionCriterion === 'inside' ? 5 : 6;
+  } else {
+    const comparison = compareBoats(exclusionCriterion, boats, 5, 6);
+    if (comparison.status !== 'selected') return comparison;
+    excluded = comparison.lane;
+  }
+  return {
+    status: 'selected',
+    excluded,
+    orders: [5 - second.lane, 4, 11 - excluded].map(lane => '1' + second.lane + lane),
+  };
 }

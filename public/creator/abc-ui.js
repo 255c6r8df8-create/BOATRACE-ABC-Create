@@ -1,7 +1,7 @@
 import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261128-results';
 import { mountRaceCards } from './abc-racecards.js?v=20261202-shared-rosters';
-import { secondPlaceCriteria, selectASecond } from './abc-a-condition.mjs?v=20261203';
+import { secondPlaceCriteria, selectAFormation, thirdPlaceExclusionCriteria } from './abc-a-condition.mjs?v=20261203-third-exclusion';
 import { formationOrders, reportFormation } from './abc-formation.mjs?v=20261203';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
 
@@ -64,11 +64,9 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
           <option value="">選んでください</option>
           ${Object.entries(secondPlaceCriteria).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
         </select></label>
-        <label>3着に入れる艇<select id="abc-a-third" required>
+        <label>3着から外す条件（5号艇と6号艇を比較）<select id="abc-a-exclusion" required>
           <option value="">選んでください</option>
-          <option value="other-and-four">2着に選ばれなかった艇と4号艇（2点）</option>
-          <option value="other">2着に選ばれなかった艇だけ（1点）</option>
-          <option value="four">4号艇だけ（1点）</option>
+          ${Object.entries(thirdPlaceExclusionCriteria).map(([value, label]) => `<option value="${value}">${label}を外す</option>`).join('')}
         </select></label>
       </fieldset>
       <label><span id="abc-formation-label">買い目（4艇を内側から順に1〜4）</span><input id="abc-formation-input" value="123-1234-1234" maxlength="20" inputmode="text" autocapitalize="off" required></label>
@@ -386,23 +384,18 @@ formationGroup?.addEventListener('change', () => {
   $('abc-formation-report').replaceChildren();
 });
 
-async function loadAFormation(days, criterion, third) {
-  if (criterion === 'officialAbility') await import('./fixed-base-b6.js?v=20261125-ab');
-  const ability = criterion === 'officialAbility' ? globalThis.ABCFixedBaseB6 : null;
+async function loadAFormation(days, criterion, exclusion) {
+  const needsAbility = [criterion, exclusion].includes('officialAbility');
+  if (needsAbility) await import('./fixed-base-b6.js?v=20261125-ab');
+  const ability = needsAbility ? globalThis.ABCFixedBaseB6 : null;
+  const useSavedRates = criterion === 'nationalTwo' && ['nationalTwo', 'inside', 'outside'].includes(exclusion);
   const selections = new Map();
   const jobs = [];
   const skipped = { missing: 0, tied: 0 };
 
-  function decide(id, boats) {
-    const selected = selectASecond(criterion, boats);
-    if (selected.status !== 'selected') {
-      skipped[selected.status]++;
-      return;
-    }
-    const second = selected.lane;
-    const other = 5 - second;
-    const candidates = third === 'other-and-four' ? [other, 4] : [third === 'other' ? other : 4];
-    selections.set(id, candidates.map(lane => '1' + second + lane));
+  function record(id, selected) {
+    if (selected.status === 'selected') selections.set(id, selected.orders);
+    else skipped[selected.status]++;
   }
 
   for (const [date, day] of days) {
@@ -411,10 +404,11 @@ async function loadAFormation(days, criterion, third) {
       if (row.selection?.group !== 'A' || row.selection.pattern !== '1234' ||
           day.results[key]?.status !== 'confirmed') continue;
       const id = date + '|' + key;
-      if (criterion === 'nationalTwo' && Array.isArray(row.selection.ranked)) {
+      if (useSavedRates && Array.isArray(row.selection.ranked)) {
         const boats = row.selection.ranked.map(({ lane, rate }) => ({ lane, nationalTwo: rate }));
-        if (selectASecond(criterion, boats).status !== 'missing') {
-          decide(id, boats);
+        const selected = selectAFormation(criterion, exclusion, boats);
+        if (selected.status !== 'missing') {
+          record(id, selected);
           continue;
         }
       }
@@ -427,7 +421,7 @@ async function loadAFormation(days, criterion, third) {
 
   await pool(jobs, 4, async ({ date, venue, wanted }) => {
     const params = { date, venue, races: wanted.map(row => row.race).join(',') };
-    if (criterion === 'motorTwo') params.view = 'motor';
+    if ([criterion, exclusion].includes('motorTwo')) params.view = 'motor';
     const data = await api('sns-entry', params).catch(() => null);
     const entries = data?.date === date && data.venue === venue && Array.isArray(data.entries) ?
       new Map(data.entries.map(entry => [entry.race, entry])) : new Map();
@@ -440,7 +434,7 @@ async function loadAFormation(days, criterion, third) {
           ...boat, officialAbility: ability.abilityFor(boat.registration, date),
         }));
       }
-      decide(id, boats);
+      record(id, selectAFormation(criterion, exclusion, boats));
     }
   });
   return { selections, skipped };
@@ -457,7 +451,7 @@ $('abc-formation')?.addEventListener('submit', async event => {
   const isA = group === 'A';
   const condition = $('abc-a-condition');
   const criterion = $('abc-a-second').value;
-  const third = $('abc-a-third').value;
+  const exclusion = $('abc-a-exclusion').value;
   const form = input.value.normalize('NFKC').trim();
   let orders;
   try {
@@ -487,8 +481,8 @@ $('abc-formation')?.addEventListener('submit', async event => {
     let orderSource = orders;
     let skipped;
     if (isA) {
-      status.textContent = '2・3号艇の比較に必要な出走表を確認しています…';
-      const analysis = await loadAFormation(days, criterion, third);
+      status.textContent = '2・3号艇と5・6号艇の比較に必要な出走表を確認しています…';
+      const analysis = await loadAFormation(days, criterion, exclusion);
       orderSource = id => analysis.selections.get(id);
       skipped = analysis.skipped;
     }
@@ -504,8 +498,9 @@ $('abc-formation')?.addEventListener('submit', async event => {
     const scope = group === 'C' ? 'Cの4艇内決着' : group + 'の結果確定';
     const period = firstDate + '〜' + end + 'の保存分。';
     status.textContent = isA ?
-      secondPlaceCriteria[criterion] + '（1R ' + (third === 'other-and-four' ? 2 : 1) + '点）／対象 ' + races +
-        'R。同値 ' + skipped.tied + 'R、データ不足 ' + skipped.missing + 'R。' + period :
+      '2着 ' + secondPlaceCriteria[criterion] + '／3着から ' + thirdPlaceExclusionCriteria[exclusion] +
+        'を外す（1R 3点）／対象 ' + races + 'R。同値 ' + skipped.tied + 'R、データ不足 ' +
+        skipped.missing + 'R。' + period :
       form + '（1R ' + orders.length + '点）／' + scope + ' ' + races + 'R。' + period;
   } catch (error) {
     status.textContent = error.message || '保存済みの記録を集計できませんでした。';

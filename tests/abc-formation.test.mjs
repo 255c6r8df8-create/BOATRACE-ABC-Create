@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
-import { selectASecond } from '../public/creator/abc-a-condition.mjs';
+import { selectAFormation, selectASecond } from '../public/creator/abc-a-condition.mjs';
 import { formationOrders, reportFormation } from '../public/creator/abc-formation.mjs';
 
 const runtime = {};
@@ -61,4 +61,25 @@ test('A can compare the same pair using any of the four pre-race metrics', () =>
   assert.deepEqual(selectASecond('motorTwo', boats), { status: 'selected', lane: 3 });
   assert.deepEqual(selectASecond('motorTwo', [{ ...boats[0], motorTwo: '36.50' }, boats[1]]), { status: 'tied' });
   assert.deepEqual(selectASecond('averageST', [boats[0], { ...boats[1], averageST: null }]), { status: 'missing' });
+});
+
+test('A excludes one of lanes 5 and 6 and leaves three third-place tickets', () => {
+  const boats = [
+    { lane: 2, nationalTwo: '49', averageST: '0.19' },
+    { lane: 3, nationalTwo: '42', averageST: '0.15' },
+    { lane: 5, nationalTwo: '33', motorTwo: '39', averageST: '0.13', officialAbility: 58 },
+    { lane: 6, nationalTwo: '36', motorTwo: '24', averageST: '0.18', officialAbility: 55 },
+  ];
+  assert.deepEqual(selectAFormation('nationalTwo', 'inside', boats), {
+    status: 'selected', excluded: 5, orders: ['123', '124', '126'],
+  });
+  assert.deepEqual(selectAFormation('averageST', 'outside', boats), {
+    status: 'selected', excluded: 6, orders: ['132', '134', '135'],
+  });
+  for (const criterion of ['motorTwo', 'averageST', 'officialAbility']) {
+    assert.equal(selectAFormation('nationalTwo', criterion, boats).excluded, 5);
+  }
+  assert.equal(selectAFormation('nationalTwo', 'nationalTwo', boats).excluded, 6);
+  assert.equal(selectAFormation('nationalTwo', 'motorTwo', boats.slice(0, 3)).status, 'missing');
+  assert.equal(selectAFormation('nationalTwo', 'motorTwo', [...boats.slice(0, 3), { ...boats[3], motorTwo: '39.00' }]).status, 'tied');
 });
