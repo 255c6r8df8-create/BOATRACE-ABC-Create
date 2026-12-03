@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
-import { selectAFormation, selectASecond, selectThirdExclusion } from '../public/creator/abc-a-condition.mjs';
+import { selectAFormation, selectASecond, selectThirdBoat } from '../public/creator/abc-a-condition.mjs';
 import { bFormationOrders, formationOrders, reportFormation } from '../public/creator/abc-formation.mjs';
 
 const runtime = {};
@@ -63,7 +63,7 @@ test('A can compare the same pair using any of the four pre-race metrics', () =>
   assert.deepEqual(selectASecond('averageST', [boats[0], { ...boats[1], averageST: null }]), { status: 'missing' });
 });
 
-test('A excludes one of lanes 5 and 6 and leaves three third-place tickets', () => {
+test('A retains the selected lane 5 or 6 and makes three third-place tickets', () => {
   const boats = [
     { lane: 2, nationalTwo: '49', averageST: '0.19' },
     { lane: 3, nationalTwo: '42', averageST: '0.15' },
@@ -71,15 +71,15 @@ test('A excludes one of lanes 5 and 6 and leaves three third-place tickets', () 
     { lane: 6, nationalTwo: '36', motorTwo: '24', averageST: '0.18', officialAbility: 55 },
   ];
   assert.deepEqual(selectAFormation('nationalTwo', 'inside', boats), {
-    status: 'selected', excluded: 5, orders: ['123', '124', '126'],
+    status: 'selected', remaining: 5, orders: ['123', '124', '125'],
   });
   assert.deepEqual(selectAFormation('averageST', 'outside', boats), {
-    status: 'selected', excluded: 6, orders: ['132', '134', '135'],
+    status: 'selected', remaining: 6, orders: ['132', '134', '136'],
   });
   for (const criterion of ['motorTwo', 'averageST', 'officialAbility']) {
-    assert.equal(selectAFormation('nationalTwo', criterion, boats).excluded, 5);
+    assert.equal(selectAFormation('nationalTwo', criterion, boats).remaining, 5);
   }
-  assert.equal(selectAFormation('nationalTwo', 'nationalTwo', boats).excluded, 6);
+  assert.equal(selectAFormation('nationalTwo', 'nationalTwo', boats).remaining, 6);
   assert.equal(selectAFormation('nationalTwo', 'motorTwo', boats.slice(0, 3)).status, 'missing');
   assert.equal(selectAFormation('nationalTwo', 'motorTwo', [...boats.slice(0, 3), { ...boats[3], motorTwo: '39.00' }]).status, 'tied');
 });
@@ -93,13 +93,13 @@ test('B preset formations combine both head positions without duplicate tickets'
   ]);
 });
 
-test('B 12 uses the lane left after applying the shared exclusion rule', () => {
-  const boats = [{ lane: 5, motorTwo: '42.3' }, { lane: 6, motorTwo: '34.2' }];
-  const selected = selectThirdExclusion('motorTwo', boats);
-  const useSix = bFormationOrders('twelve', 11 - selected.lane);
+test('B 12 uses the lane selected by the shared retention rule', () => {
+  const boats = [{ lane: 5, motorTwo: '34.2' }, { lane: 6, motorTwo: '42.3' }];
+  const selected = selectThirdBoat('motorTwo', boats);
+  const useSix = bFormationOrders('twelve', selected.lane);
   assert.equal(useSix.length, 12);
   assert.deepEqual(useSix.filter(order => order.endsWith('6')).sort(), ['126', '136', '216', '316']);
   assert.equal(useSix.some(order => order.includes('5')), false);
-  assert.equal(selectThirdExclusion('outside', []).lane, 6);
+  assert.equal(selectThirdBoat('outside', []).lane, 6);
   assert.deepEqual(bFormationOrders('ten', 6), bFormationOrders('ten'));
 });
