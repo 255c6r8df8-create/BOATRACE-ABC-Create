@@ -17,6 +17,16 @@ const raceKey = (venue, race) => venue + ':' + race;
 const venueName = venue => venues[Number(venue) - 1];
 const raceName = (venue, race) => venueName(venue) + race + 'R';
 
+const retainCriteria = Object.fromEntries(Object.entries(thirdPlaceCriteria).map(([value, label]) =>
+  [value, label + 'を残す']));
+const checkboxChoices = (name, choices, initial) => Object.entries(choices).map(([value, label]) =>
+  `<label class="abc-formation-choice"><input type="checkbox" name="${name}" value="${value}"${value === initial ? ' checked' : ''}><span>${label}</span></label>`).join('');
+const bPresetLabels = {
+  ten: '10点　' + bFormations.ten.join(' ＋ '),
+  twelve: '12点　' + bFormations.twelve.join(' ＋ '),
+  custom: '艇番を入力する',
+};
+
 const extractMode = document.body.dataset.mode === 'extract';
 const main = document.getElementById('abc-app');
 main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレース'}</h1>
@@ -64,24 +74,23 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       </select></label>
       <fieldset id="abc-a-condition" hidden disabled>
         <legend>1着は1号艇固定</legend>
-        <label>2着の条件（2号艇と3号艇を比較）<select id="abc-a-second" required>
-          <option value="">選んでください</option>
-          ${Object.entries(secondPlaceCriteria).map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
-        </select></label>
-        <label>3着に残す条件（5号艇と6号艇を比較）<select id="abc-a-third" required>
-          <option value="">選んでください</option>
-          ${Object.entries(thirdPlaceCriteria).map(([value, label]) => `<option value="${value}">${label}を残す</option>`).join('')}
-        </select></label>
+        <fieldset>
+          <legend>2着の条件（2号艇と3号艇を比較）</legend>
+          ${checkboxChoices('a-second', secondPlaceCriteria)}
+        </fieldset>
+        <fieldset>
+          <legend>3着に残す条件（5号艇と6号艇を比較）</legend>
+          ${checkboxChoices('a-third', retainCriteria)}
+        </fieldset>
       </fieldset>
-      <label id="abc-b-formation-label" hidden>Bの買い目<select id="abc-b-formation" disabled>
-        <option value="ten">10点　${bFormations.ten.join(' ＋ ')}</option>
-        <option value="twelve">12点　${bFormations.twelve.join(' ＋ ')}</option>
-        <option value="custom">艇番を入力する</option>
-      </select></label>
-      <label id="abc-b-third-label" hidden>3着に残す条件（5号艇と6号艇を比較）<select id="abc-b-third" required disabled>
-        <option value="">選んでください</option>
-        ${Object.entries(thirdPlaceCriteria).map(([value, label]) => `<option value="${value}">${label}を残す</option>`).join('')}
-      </select><small>12点の買い目の「5」には、残した方の艇番が入ります。</small></label>
+      <fieldset id="abc-b-formation" hidden disabled>
+        <legend>Bの買い目</legend>
+        ${checkboxChoices('b-preset', bPresetLabels, 'ten')}
+      </fieldset>
+      <fieldset id="abc-b-third" hidden disabled>
+        <legend>12点の3着に残す条件（5号艇と6号艇を比較）</legend>
+        ${checkboxChoices('b-third', retainCriteria)}
+      </fieldset>
       <label><span id="abc-formation-label">買い目（4艇を内側から順に1〜4）</span><input id="abc-formation-input" value="123-1234-1234" maxlength="20" inputmode="text" autocapitalize="off" required></label>
       <button id="abc-formation-submit" type="submit">11月27日以降を集計</button>
     </form>
@@ -380,15 +389,17 @@ const formationGroup = $('abc-formation-group');
 const formationPeriod = $('abc-formation-period');
 const bFormation = $('abc-b-formation');
 const bThird = $('abc-b-third');
+const aCondition = $('abc-a-condition');
+const checkedChoices = name => [...$('abc-formation').querySelectorAll(`input[name="${name}"]:checked`)]
+  .map(input => input.value);
 
 function updateFormationFields(group) {
   const input = $('abc-formation-input');
-  const show = group === 'C' || group === 'B' && bFormation.value === 'custom';
-  input.disabled = !show;
-  input.closest('label').hidden = !show;
-  const showBThird = group === 'B' && bFormation.value === 'twelve';
-  bThird.disabled = !showBThird;
-  $('abc-b-third-label').hidden = !showBThird;
+  const presets = group === 'B' ? checkedChoices('b-preset') : [];
+  aCondition.hidden = aCondition.disabled = group !== 'A';
+  bFormation.hidden = bFormation.disabled = group !== 'B';
+  bThird.hidden = bThird.disabled = !presets.includes('twelve');
+  input.closest('label').hidden = input.disabled = group !== 'C' && !presets.includes('custom');
 }
 
 function clearFormationReport() {
@@ -401,24 +412,16 @@ formationPeriod?.addEventListener('change', () => {
   clearFormationReport();
 });
 
-bFormation?.addEventListener('change', () => {
-  updateFormationFields('B');
-  clearFormationReport();
+$('abc-formation')?.addEventListener('change', event => {
+  if (event.target.name === 'b-preset') updateFormationFields('B');
+  if (event.target.type === 'checkbox' || event.target.id === 'abc-formation-input') clearFormationReport();
 });
-bThird?.addEventListener('change', clearFormationReport);
 const formationDrafts = { B: '', C: '123-1234-1234' };
 let lastFormationGroup = 'C';
 formationGroup?.addEventListener('change', () => {
   const input = $('abc-formation-input');
   if (lastFormationGroup !== 'A') formationDrafts[lastFormationGroup] = input.value;
   lastFormationGroup = formationGroup.value;
-  const isA = lastFormationGroup === 'A';
-  const condition = $('abc-a-condition');
-  condition.hidden = !isA;
-  condition.disabled = !isA;
-  const isB = lastFormationGroup === 'B';
-  bFormation.disabled = !isB;
-  $('abc-b-formation-label').hidden = !isB;
   updateFormationFields(lastFormationGroup);
   input.value = formationDrafts[lastFormationGroup] ?? '';
   input.placeholder = lastFormationGroup === 'B' ? '例 1-234-2345' : '例 123-1234-1234';
@@ -427,44 +430,46 @@ formationGroup?.addEventListener('change', () => {
   clearFormationReport();
 });
 
-async function loadConditionalFormation(days, group, criterion, thirdCriterion) {
-  const needsAbility = [criterion, thirdCriterion].includes('officialAbility');
+async function loadConditionalFormations(days, group, configurations) {
+  const criteria = configurations.flatMap(({ criterion, thirdCriterion }) => [criterion, thirdCriterion]);
+  const needsAbility = criteria.includes('officialAbility');
   if (needsAbility) await import('./fixed-base-b6.js?v=20261125-ab');
   const ability = needsAbility ? globalThis.ABCFixedBaseB6 : null;
-  const useSavedRates = (!criterion || criterion === 'nationalTwo') && ['nationalTwo', 'inside', 'outside'].includes(thirdCriterion);
-  const selections = new Map();
   const jobs = [];
-  const skipped = { missing: 0, tied: 0 };
 
-  function select(boats) {
-    if (group === 'A') return selectAFormation(criterion, thirdCriterion, boats);
-    const third = selectThirdBoat(thirdCriterion, boats);
-    return third.status === 'selected' ?
-      { status: 'selected', orders: bFormationOrders('twelve', third.lane) } : third;
+  function record(config, id, boats, fromSaved = false) {
+    let selected;
+    if (group === 'A') {
+      selected = selectAFormation(config.criterion, config.thirdCriterion, boats);
+    } else {
+      const third = selectThirdBoat(config.thirdCriterion, boats);
+      selected = third.status === 'selected' ?
+        { status: 'selected', orders: bFormationOrders('twelve', third.lane) } : third;
+    }
+    if (fromSaved && selected.status === 'missing') return false;
+    if (selected.status === 'selected') config.selections.set(id, selected.orders);
+    else config.skipped[selected.status]++;
+    return true;
   }
 
-  function record(id, selected) {
-    if (selected.status === 'selected') selections.set(id, selected.orders);
-    else skipped[selected.status]++;
+  for (const config of configurations) {
+    config.selections = new Map();
+    config.skipped = { missing: 0, tied: 0 };
+    config.useSavedRates = (!config.criterion || config.criterion === 'nationalTwo') &&
+      ['nationalTwo', 'inside', 'outside'].includes(config.thirdCriterion);
   }
-
   for (const [date, day] of days) {
     const byVenue = new Map();
     for (const [key, row] of Object.entries(day.entries)) {
       if (row.selection?.group !== group || (group === 'A' && row.selection.pattern !== '1234') ||
           day.results[key]?.status !== 'confirmed') continue;
       const id = date + '|' + key;
-      if (useSavedRates) {
-        const ranked = Array.isArray(row.selection.ranked) ? row.selection.ranked : [];
-        const boats = ranked.map(({ lane, rate }) => ({ lane, nationalTwo: rate }));
-        const selected = select(boats);
-        if (selected.status !== 'missing') {
-          record(id, selected);
-          continue;
-        }
-      }
+      const ranked = Array.isArray(row.selection.ranked) ? row.selection.ranked : [];
+      const boats = ranked.map(({ lane, rate }) => ({ lane, nationalTwo: rate }));
+      const pending = configurations.filter(config => !config.useSavedRates || !record(config, id, boats, true));
+      if (!pending.length) continue;
       const wanted = byVenue.get(row.venue) ?? [];
-      wanted.push({ id, race: row.race });
+      wanted.push({ id, race: row.race, pending });
       byVenue.set(row.venue, wanted);
     }
     for (const [venue, wanted] of byVenue) jobs.push({ date, venue, wanted });
@@ -472,11 +477,11 @@ async function loadConditionalFormation(days, group, criterion, thirdCriterion) 
 
   await pool(jobs, 4, async ({ date, venue, wanted }) => {
     const params = { date, venue, races: wanted.map(row => row.race).join(',') };
-    if ([criterion, thirdCriterion].includes('motorTwo')) params.view = 'motor';
+    if (criteria.includes('motorTwo')) params.view = 'motor';
     const data = await api('sns-entry', params).catch(() => null);
     const entries = data?.date === date && data.venue === venue && Array.isArray(data.entries) ?
       new Map(data.entries.map(entry => [entry.race, entry])) : new Map();
-    for (const { race, id } of wanted) {
+    for (const { race, id, pending } of wanted) {
       const entry = entries.get(race);
       let boats = !entry?.error && entry?.date === date && entry.venue === venue &&
         Array.isArray(entry.boats) ? entry.boats : [];
@@ -485,10 +490,9 @@ async function loadConditionalFormation(days, group, criterion, thirdCriterion) 
           ...boat, officialAbility: ability.abilityFor(boat.registration, date),
         }));
       }
-      record(id, select(boats));
+      for (const config of pending) record(config, id, boats);
     }
   });
-  return { selections, skipped };
 }
 
 $('abc-formation')?.addEventListener('submit', async event => {
@@ -500,17 +504,37 @@ $('abc-formation')?.addEventListener('submit', async event => {
   output.replaceChildren();
   const group = formationGroup.value;
   const todayOnly = formationPeriod.value === 'today';
-  const isA = group === 'A';
-  const bPreset = group === 'B' && bFormation.value !== 'custom' ? bFormation.value : null;
-  const isB12 = bPreset === 'twelve';
-  const conditional = isA || isB12;
-  const condition = $('abc-a-condition');
-  const criterion = isA ? $('abc-a-second').value : null;
-  const thirdCriterion = isA ? $('abc-a-third').value : bThird.value;
-  const form = bPreset ? bFormations[bPreset].join(' ＋ ') : input.value.normalize('NFKC').trim();
-  let orders;
+  const configurations = [];
+  const conditionalConfig = (title, criterion, thirdCriterion, points) => ({
+    title: title + '／3着に ' + retainCriteria[thirdCriterion], criterion, thirdCriterion, points,
+  });
   try {
-    if (!conditional) orders = bPreset ? bFormationOrders(bPreset) : formationOrders(form, group);
+    if (group === 'A') {
+      const seconds = checkedChoices('a-second');
+      const thirds = checkedChoices('a-third');
+      if (!seconds.length) throw Error('2着の条件を1つ以上選んでください。');
+      if (!thirds.length) throw Error('3着に残す条件を1つ以上選んでください。');
+      for (const criterion of seconds) {
+        for (const third of thirds) {
+          configurations.push(conditionalConfig('2着 ' + secondPlaceCriteria[criterion], criterion, third, 3));
+        }
+      }
+    } else if (group === 'B') {
+      const presets = checkedChoices('b-preset');
+      if (!presets.length) throw Error('Bの買い目を1つ以上選んでください。');
+      if (presets.includes('ten')) {
+        configurations.push({ title: bPresetLabels.ten, orders: bFormationOrders('ten') });
+      }
+      if (presets.includes('twelve')) {
+        const thirds = checkedChoices('b-third');
+        if (!thirds.length) throw Error('12点の3着に残す条件を1つ以上選んでください。');
+        for (const third of thirds) configurations.push(conditionalConfig('B 12点', null, third, 12));
+      }
+    }
+    if (!input.disabled) {
+      const form = input.value.normalize('NFKC').trim();
+      configurations.push({ title: form, orders: formationOrders(form, group) });
+    }
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -522,7 +546,7 @@ $('abc-formation')?.addEventListener('submit', async event => {
   formationPeriod.disabled = true;
   bFormation.disabled = true;
   bThird.disabled = true;
-  condition.disabled = true;
+  aCondition.disabled = true;
   status.textContent = '保存済みのレースを読み込んでいます…';
   try {
     const end = today();
@@ -537,24 +561,23 @@ $('abc-formation')?.addEventListener('submit', async event => {
       if (saved.storageWarning?.includes('アプリ本体の保存分')) throw Error('一部の保存記録を確認できませんでした。');
       days.set(date, saved);
     });
-    let orderSource = orders;
-    let skipped;
-    if (conditional) {
-      status.textContent = isA ? '2・3号艇と5・6号艇の比較に必要な出走表を確認しています…' :
+    const conditional = configurations.filter(config => config.thirdCriterion);
+    if (conditional.length) {
+      status.textContent = group === 'A' ? '2・3号艇と5・6号艇の比較に必要な出走表を確認しています…' :
         '5・6号艇の比較に必要な出走表を確認しています…';
-      const analysis = await loadConditionalFormation(days, group, criterion, thirdCriterion);
-      orderSource = id => analysis.selections.get(id);
-      skipped = analysis.skipped;
+      await loadConditionalFormations(days, group, conditional);
     }
-    const { races, hits, hitPayout, hitStake } = reportFormation(days, group, orderSource, globalThis.ABCDaily.calculate);
-    const metrics = table(['指標', '集計結果'], [
-      ['的中率', pct(races ? hits / races * 100 : null) + '（' + hits + ' / ' + races + 'R）'],
-      ['的中時回収率', pct(hitStake ? hitPayout / hitStake * 100 : null)],
-      ['的中したレースの払戻', yen(hitPayout)],
-      ['的中したレースの投資', yen(hitStake)],
-    ]);
-    metrics.className = 'abc-finish-table';
-    output.append(metrics);
+    const reports = configurations.map(config => {
+      const orderSource = config.orders ?? (id => config.selections.get(id));
+      const { races, hits, hitPayout, hitStake } = reportFormation(days, group, orderSource, globalThis.ABCDaily.calculate);
+      return {
+        ...config, races,
+        hitRate: pct(races ? hits / races * 100 : null) + '（' + hits + ' / ' + races + 'R）',
+        hitReturn: pct(hitStake ? hitPayout / hitStake * 100 : null),
+        payout: yen(hitPayout),
+        stake: yen(hitStake),
+      };
+    });
     const scope = group === 'C' ? 'Cの4艇内決着' : group + 'の結果確定';
     let period = start + '〜' + end + 'の保存分。';
     if (todayOnly) {
@@ -563,22 +586,38 @@ $('abc-formation')?.addEventListener('submit', async event => {
         row.selection?.group === group && !['confirmed', 'cancelled'].includes(current.results[key]?.status)).length;
       period = end + 'の保存分。結果待ち・未確定 ' + pending + 'R。';
     }
-    if (conditional) {
-      const head = isA ? '2着 ' + secondPlaceCriteria[criterion] : 'B 12点';
-      status.textContent = head + '／3着に ' + thirdPlaceCriteria[thirdCriterion] +
-        'を残す（1R ' + (isA ? 3 : 12) + '点）／対象 ' + races + 'R。同値 ' + skipped.tied +
-        'R、データ不足 ' + skipped.missing + 'R。' + period;
+    const [first] = reports;
+    const description = report => report.title + '（1R ' + (report.points ?? report.orders.length) + '点）';
+    const exclusions = report => report.skipped
+      ? '同値 ' + report.skipped.tied + 'R、データ不足 ' + report.skipped.missing + 'R。'
+      : '';
+    let metrics;
+    if (reports.length === 1) {
+      metrics = table(['指標', '集計結果'], [
+        ['的中率', first.hitRate],
+        ['的中時回収率', first.hitReturn],
+        ['的中したレースの払戻', first.payout],
+        ['的中したレースの投資', first.stake],
+      ]);
+      metrics.className = 'abc-finish-table';
+      const target = first.skipped ? '対象' : scope;
+      status.textContent = description(first) + '／' + target + ' ' + first.races + 'R。' + exclusions(first) + period;
     } else {
-      status.textContent = form + '（1R ' + orders.length + '点）／' + scope + ' ' + races + 'R。' + period;
+      metrics = table(['条件', '的中率', '的中時回収率'], reports.map(report => [
+        [description(report), exclusions(report)].filter(Boolean).join('\n'),
+        report.hitRate.replace('（', '\n（'),
+        [report.hitReturn, '払戻 ' + report.payout, '投資 ' + report.stake].join('\n'),
+      ]));
+      metrics.className = 'abc-finish-table abc-formation-comparison';
+      status.textContent = reports.length + '条件を集計しました。' + period;
     }
+    output.append(metrics);
   } catch (error) {
     status.textContent = error.message || '保存済みの記録を集計できませんでした。';
   } finally {
     formationGroup.disabled = false;
     formationPeriod.disabled = false;
-    bFormation.disabled = group !== 'B';
     updateFormationFields(group);
-    condition.disabled = !isA;
     button.disabled = false;
     if (!busy) void loadDate(true);
   }

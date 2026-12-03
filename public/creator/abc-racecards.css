@@ -282,7 +282,7 @@
   display: grid;
   gap: .5rem;
 }
-#abc-formation :is(input, select) {
+#abc-formation :is(input:not([type="checkbox"]), select) {
   display: block;
   width: 100%;
 }
@@ -293,7 +293,7 @@
   display: none;
 }
 
-#abc-a-condition {
+#abc-formation fieldset {
   min-inline-size: 0;
   margin: 0;
   padding: .4rem .55rem .6rem;
@@ -302,4 +302,26 @@
 #abc-a-condition:not([hidden]) {
   display: grid;
   gap: .45rem;
+}
+#abc-formation .abc-formation-choice {
+  display: flex !important;
+  margin: 0 !important;
+  align-items: center;
+  gap: .65rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+#abc-formation .abc-formation-choice input {
+  flex: 0 0 1.2rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#abc-formation-report .abc-formation-comparison :is(th, td) {
+  white-space: pre-line !important;
+  overflow-wrap: anywhere;
+}
+#abc-formation-report .abc-formation-comparison td {
+  vertical-align: top;
 }
