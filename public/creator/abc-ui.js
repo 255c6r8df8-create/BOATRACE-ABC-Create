@@ -69,10 +69,13 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <h2 id="abc-formation-title">ABCの買い目検証</h2>
     <form id="abc-formation">
       <label>区分<select id="abc-formation-group"><option value="A">A 本命</option><option value="B">B 中穴</option><option value="C" selected>C 穴</option></select></label>
-      <label>集計期間<select id="abc-formation-period">
-        <option value="all">11月27日以降の累計</option>
-        <option value="today">当日（今日）</option>
-      </select></label>
+      <fieldset id="abc-formation-period">
+        <legend>集計期間</legend>
+        <div class="abc-formation-period-options">
+          <label><input type="radio" name="formation-period" value="today"><span>当日（今日）</span></label>
+          <label><input type="radio" name="formation-period" value="all" checked><span>11月27日以降の累計</span></label>
+        </div>
+      </fieldset>
       <fieldset id="abc-a-condition" hidden disabled>
         <legend>1着は1号艇固定</legend>
         <small>${priorityHint}</small>
@@ -390,6 +393,7 @@ async function pool(items, limit, run) {
 
 const formationGroup = $('abc-formation-group');
 const formationPeriod = $('abc-formation-period');
+const formationIsToday = () => formationPeriod.querySelector('input:checked').value === 'today';
 const bFormation = $('abc-b-formation');
 const bThird = $('abc-b-third');
 const aCondition = $('abc-a-condition');
@@ -429,7 +433,7 @@ function clearFormationReport() {
 }
 
 formationPeriod?.addEventListener('change', () => {
-  $('abc-formation-submit').textContent = formationPeriod.value === 'today' ? '当日を集計' : '11月27日以降を集計';
+  $('abc-formation-submit').textContent = formationIsToday() ? '当日を集計' : '11月27日以降を集計';
   clearFormationReport();
 });
 
@@ -523,7 +527,7 @@ $('abc-formation')?.addEventListener('submit', async event => {
   const output = $('abc-formation-report');
   output.replaceChildren();
   const group = formationGroup.value;
-  const todayOnly = formationPeriod.value === 'today';
+  const todayOnly = formationIsToday();
   const configurations = [];
   const describePriority = (criteria, labels) => criteria.map(criterion => labels[criterion]).join(' → ');
   const conditionalConfig = (title, secondCriteria, thirdCriteria, points) => ({
@@ -600,9 +604,14 @@ $('abc-formation')?.addEventListener('submit', async event => {
     let period = start + '〜' + end + 'の保存分。';
     if (todayOnly) {
       const current = days.get(end);
-      const pending = Object.entries(current.entries).filter(([key, row]) =>
-        row.selection?.group === group && !['confirmed', 'cancelled'].includes(current.results[key]?.status)).length;
-      period = end + 'の保存分。結果待ち・未確定 ' + pending + 'R。';
+      const selected = Object.entries(current.entries).filter(([, row]) => row.selection?.group === group);
+      if (!selected.length) {
+        status.textContent = end + 'の' + group + 'の保存済みレースはありません。';
+        return;
+      }
+      const pending = selected.filter(([key]) =>
+        !['confirmed', 'cancelled'].includes(current.results[key]?.status)).length;
+      period = end + 'の保存分。' + group + 'の保存済み ' + selected.length + 'R、結果待ち・未確定 ' + pending + 'R。';
     }
     const [first] = reports;
     const description = report => report.title + '（1R ' + (report.points ?? report.orders.length) + '点）';
