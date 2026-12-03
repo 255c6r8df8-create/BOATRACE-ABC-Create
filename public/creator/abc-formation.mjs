@@ -1,3 +1,8 @@
+export const bFormations = {
+  ten: ['1-234-234', '23-1-234'],
+  twelve: ['1-23-2345', '23-1-2345'],
+};
+
 export function formationOrders(value, group) {
   const form = value.normalize('NFKC').trim();
   const relative = group === 'C';
@@ -18,6 +23,11 @@ export function formationOrders(value, group) {
   }
   if (!orders.size) throw Error('異なる3艇を組み合わせてください。');
   return [...orders];
+}
+
+export function bFormationOrders(variant) {
+  if (!Object.hasOwn(bFormations, variant)) throw Error('Bの買い目を選んでください。');
+  return [...new Set(bFormations[variant].flatMap(form => formationOrders(form, 'B')))];
 }
 
 export function reportFormation(days, group, formation, calculate) {

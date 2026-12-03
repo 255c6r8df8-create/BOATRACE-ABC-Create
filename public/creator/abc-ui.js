@@ -2,7 +2,7 @@ import { classify, raceColor } from './abc-rules.js?v=20261127';
 import { accessDay } from './abc-storage.js?v=20261128-results';
 import { mountRaceCards } from './abc-racecards.js?v=20261202-shared-rosters';
 import { secondPlaceCriteria, selectAFormation, thirdPlaceExclusionCriteria } from './abc-a-condition.mjs?v=20261203-third-exclusion';
-import { formationOrders, reportFormation } from './abc-formation.mjs?v=20261203';
+import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-presets';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
@@ -69,6 +69,11 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
           ${Object.entries(thirdPlaceExclusionCriteria).map(([value, label]) => `<option value="${value}">${label}を外す</option>`).join('')}
         </select></label>
       </fieldset>
+      <label id="abc-b-formation-label" hidden>Bの買い目<select id="abc-b-formation" disabled>
+        <option value="ten">10点　${bFormations.ten.join(' ＋ ')}</option>
+        <option value="twelve">12点　${bFormations.twelve.join(' ＋ ')}</option>
+        <option value="custom">艇番を入力する</option>
+      </select></label>
       <label><span id="abc-formation-label">買い目（4艇を内側から順に1〜4）</span><input id="abc-formation-input" value="123-1234-1234" maxlength="20" inputmode="text" autocapitalize="off" required></label>
       <button type="submit">11月27日以降を集計</button>
     </form>
@@ -364,6 +369,24 @@ async function pool(items, limit, run) {
 }
 
 const formationGroup = $('abc-formation-group');
+const bFormation = $('abc-b-formation');
+
+function updateFormationInput(group) {
+  const input = $('abc-formation-input');
+  const show = group === 'C' || group === 'B' && bFormation.value === 'custom';
+  input.disabled = !show;
+  input.closest('label').hidden = !show;
+}
+
+function clearFormationReport() {
+  $('abc-formation-status').textContent = '';
+  $('abc-formation-report').replaceChildren();
+}
+
+bFormation?.addEventListener('change', () => {
+  updateFormationInput('B');
+  clearFormationReport();
+});
 const formationDrafts = { B: '', C: '123-1234-1234' };
 let lastFormationGroup = 'C';
 formationGroup?.addEventListener('change', () => {
@@ -374,14 +397,15 @@ formationGroup?.addEventListener('change', () => {
   const condition = $('abc-a-condition');
   condition.hidden = !isA;
   condition.disabled = !isA;
-  input.closest('label').hidden = isA;
-  input.disabled = isA;
+  const isB = lastFormationGroup === 'B';
+  bFormation.disabled = !isB;
+  $('abc-b-formation-label').hidden = !isB;
+  updateFormationInput(lastFormationGroup);
   input.value = formationDrafts[lastFormationGroup] ?? '';
   input.placeholder = lastFormationGroup === 'B' ? '例 1-234-2345' : '例 123-1234-1234';
   $('abc-formation-label').textContent = lastFormationGroup === 'C' ?
     '買い目（4艇を内側から順に1〜4）' : '買い目（実際の艇番1〜6）';
-  $('abc-formation-status').textContent = '';
-  $('abc-formation-report').replaceChildren();
+  clearFormationReport();
 });
 
 async function loadAFormation(days, criterion, exclusion) {
@@ -449,13 +473,14 @@ $('abc-formation')?.addEventListener('submit', async event => {
   output.replaceChildren();
   const group = formationGroup.value;
   const isA = group === 'A';
+  const bPreset = group === 'B' && bFormation.value !== 'custom' ? bFormation.value : null;
   const condition = $('abc-a-condition');
   const criterion = $('abc-a-second').value;
   const exclusion = $('abc-a-exclusion').value;
-  const form = input.value.normalize('NFKC').trim();
+  const form = bPreset ? bFormations[bPreset].join(' ＋ ') : input.value.normalize('NFKC').trim();
   let orders;
   try {
-    if (!isA) orders = formationOrders(form, group);
+    if (!isA) orders = bPreset ? bFormationOrders(bPreset) : formationOrders(form, group);
   } catch (error) {
     status.textContent = error.message;
     return;
@@ -464,6 +489,7 @@ $('abc-formation')?.addEventListener('submit', async event => {
   button.disabled = true;
   input.disabled = true;
   formationGroup.disabled = true;
+  bFormation.disabled = true;
   condition.disabled = true;
   status.textContent = '保存済みのレースを読み込んでいます…';
   try {
@@ -506,7 +532,8 @@ $('abc-formation')?.addEventListener('submit', async event => {
     status.textContent = error.message || '保存済みの記録を集計できませんでした。';
   } finally {
     formationGroup.disabled = false;
-    input.disabled = isA;
+    bFormation.disabled = group !== 'B';
+    updateFormationInput(group);
     condition.disabled = !isA;
     button.disabled = false;
     if (!busy) void loadDate(true);
