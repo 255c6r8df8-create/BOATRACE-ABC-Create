@@ -58,6 +58,10 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <h2 id="abc-formation-title">ABCの買い目検証</h2>
     <form id="abc-formation">
       <label>区分<select id="abc-formation-group"><option value="A">A 本命</option><option value="B">B 中穴</option><option value="C" selected>C 穴</option></select></label>
+      <label>集計期間<select id="abc-formation-period">
+        <option value="all">11月27日以降の累計</option>
+        <option value="today">当日（今日）</option>
+      </select></label>
       <fieldset id="abc-a-condition" hidden disabled>
         <legend>1着は1号艇固定</legend>
         <label>2着の条件（2号艇と3号艇を比較）<select id="abc-a-second" required>
@@ -79,7 +83,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
         ${Object.entries(thirdPlaceCriteria).map(([value, label]) => `<option value="${value}">${label}を残す</option>`).join('')}
       </select><small>12点の買い目の「5」には、残した方の艇番が入ります。</small></label>
       <label><span id="abc-formation-label">買い目（4艇を内側から順に1〜4）</span><input id="abc-formation-input" value="123-1234-1234" maxlength="20" inputmode="text" autocapitalize="off" required></label>
-      <button type="submit">11月27日以降を集計</button>
+      <button id="abc-formation-submit" type="submit">11月27日以降を集計</button>
     </form>
     <p id="abc-formation-status" role="status" aria-live="polite"></p>
     <div id="abc-formation-report" class="abc-table-wrap"></div>
@@ -373,6 +377,7 @@ async function pool(items, limit, run) {
 }
 
 const formationGroup = $('abc-formation-group');
+const formationPeriod = $('abc-formation-period');
 const bFormation = $('abc-b-formation');
 const bThird = $('abc-b-third');
 
@@ -390,6 +395,11 @@ function clearFormationReport() {
   $('abc-formation-status').textContent = '';
   $('abc-formation-report').replaceChildren();
 }
+
+formationPeriod?.addEventListener('change', () => {
+  $('abc-formation-submit').textContent = formationPeriod.value === 'today' ? '当日を集計' : '11月27日以降を集計';
+  clearFormationReport();
+});
 
 bFormation?.addEventListener('change', () => {
   updateFormationFields('B');
@@ -483,12 +493,13 @@ async function loadConditionalFormation(days, group, criterion, thirdCriterion) 
 
 $('abc-formation')?.addEventListener('submit', async event => {
   event.preventDefault();
-  const button = event.currentTarget.querySelector('button');
+  const button = $('abc-formation-submit');
   const input = $('abc-formation-input');
   const status = $('abc-formation-status');
   const output = $('abc-formation-report');
   output.replaceChildren();
   const group = formationGroup.value;
+  const todayOnly = formationPeriod.value === 'today';
   const isA = group === 'A';
   const bPreset = group === 'B' && bFormation.value !== 'custom' ? bFormation.value : null;
   const isB12 = bPreset === 'twelve';
@@ -508,14 +519,16 @@ $('abc-formation')?.addEventListener('submit', async event => {
   button.disabled = true;
   input.disabled = true;
   formationGroup.disabled = true;
+  formationPeriod.disabled = true;
   bFormation.disabled = true;
   bThird.disabled = true;
   condition.disabled = true;
   status.textContent = '保存済みのレースを読み込んでいます…';
   try {
     const end = today();
+    const start = todayOnly ? end : firstDate;
     const dates = [];
-    for (let time = Date.parse(firstDate); time <= Date.parse(end); time += 86400000) {
+    for (let time = Date.parse(start); time <= Date.parse(end); time += 86400000) {
       dates.push(new Date(time).toISOString().slice(0, 10));
     }
     const days = new Map();
@@ -543,7 +556,13 @@ $('abc-formation')?.addEventListener('submit', async event => {
     metrics.className = 'abc-finish-table';
     output.append(metrics);
     const scope = group === 'C' ? 'Cの4艇内決着' : group + 'の結果確定';
-    const period = firstDate + '〜' + end + 'の保存分。';
+    let period = start + '〜' + end + 'の保存分。';
+    if (todayOnly) {
+      const current = days.get(end);
+      const pending = Object.entries(current.entries).filter(([key, row]) =>
+        row.selection?.group === group && !['confirmed', 'cancelled'].includes(current.results[key]?.status)).length;
+      period = end + 'の保存分。結果待ち・未確定 ' + pending + 'R。';
+    }
     if (conditional) {
       const head = isA ? '2着 ' + secondPlaceCriteria[criterion] : 'B 12点';
       status.textContent = head + '／3着に ' + thirdPlaceCriteria[thirdCriterion] +
@@ -556,6 +575,7 @@ $('abc-formation')?.addEventListener('submit', async event => {
     status.textContent = error.message || '保存済みの記録を集計できませんでした。';
   } finally {
     formationGroup.disabled = false;
+    formationPeriod.disabled = false;
     bFormation.disabled = group !== 'B';
     updateFormationFields(group);
     condition.disabled = !isA;
