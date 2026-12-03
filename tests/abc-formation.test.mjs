@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
-import { selectAFormation, selectASecond } from '../public/creator/abc-a-condition.mjs';
+import { selectAFormation, selectASecond, selectThirdExclusion } from '../public/creator/abc-a-condition.mjs';
 import { bFormationOrders, formationOrders, reportFormation } from '../public/creator/abc-formation.mjs';
 
 const runtime = {};
@@ -91,4 +91,15 @@ test('B preset formations combine both head positions without duplicate tickets'
   assert.deepEqual([...bFormationOrders('twelve')].sort(), [
     '123', '124', '125', '132', '134', '135', '213', '214', '215', '312', '314', '315',
   ]);
+});
+
+test('B 12 uses the lane left after applying the shared exclusion rule', () => {
+  const boats = [{ lane: 5, motorTwo: '42.3' }, { lane: 6, motorTwo: '34.2' }];
+  const selected = selectThirdExclusion('motorTwo', boats);
+  const useSix = bFormationOrders('twelve', 11 - selected.lane);
+  assert.equal(useSix.length, 12);
+  assert.deepEqual(useSix.filter(order => order.endsWith('6')).sort(), ['126', '136', '216', '316']);
+  assert.equal(useSix.some(order => order.includes('5')), false);
+  assert.equal(selectThirdExclusion('outside', []).lane, 6);
+  assert.deepEqual(bFormationOrders('ten', 6), bFormationOrders('ten'));
 });
