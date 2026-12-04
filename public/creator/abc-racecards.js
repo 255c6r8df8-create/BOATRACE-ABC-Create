@@ -467,6 +467,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
         badges.append(icon);
       }
       if (badges.childElementCount) tile.append(badges);
+      if (meeting?.meetingDay) tile.append(element('span', 'abc-venue-day', meeting.meetingDay));
       if (cancellation) {
         tile.append(element('span', 'abc-venue-note', cancellation === 1 ? '開催中止' : cancellation + 'R以降中止'));
       }
