@@ -186,7 +186,10 @@ function meetingDetails(row: string) {
     : classes.includes("is-venus") || /ヴィーナス(?:シリーズ|S第)/.test(name) ? "venus"
     : /レディース(?:チャンピオン|CC|チャレンジカップ)|クイーンズクライマックス|スピードクイーンメモリアル/.test(name) ? "women"
     : /マスターズリーグ/.test(name) ? "masters" : null;
-  return { grade, session, series };
+  const meetingDay = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)]
+    .map(([, cell]) => officialCellText(cell).match(/^(?:\d{1,2}\/\d{1,2}[-−–〜~]\d{1,2}\/\d{1,2})?(初日|最終日|[1-9]\d*日目)$/)?.[1])
+    .find(Boolean) ?? null;
+  return { grade, session, series, meetingDay };
 }
 
 export function statusesFromDaily(html: string, stamp: string, venues: string[]) {
@@ -208,7 +211,7 @@ export function statusesFromDaily(html: string, stamp: string, venues: string[])
     else if (prior.blocked || current.blocked || prior.cancelledFrom !== current.cancelledFrom) {
       byVenue.set(venue, { venue, cancelledFrom: null, blocked: true, reason: '開催状況が複数あり一致を確認できません' });
     } else {
-      for (const field of ["grade", "session", "series"] as const) {
+      for (const field of ["grade", "session", "series", "meetingDay"] as const) {
         if (current[field] !== prior[field]) prior[field] = null;
       }
     }

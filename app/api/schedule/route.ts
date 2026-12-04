@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     }
     const cache = (globalThis.caches as (CacheStorage & { default?: Cache }) | undefined)?.default;
     const key = new URL("/api/schedule", request.url);
-    key.search = new URLSearchParams({ date: iso, cache: "venues-v1" }).toString();
+    key.search = new URLSearchParams({ date: iso, cache: "venues-v2" }).toString();
     const cached = await cache?.match(key.href).catch(() => undefined);
     const headers = { "Cache-Control": "no-store" };
     if (cached) return new Response(cached.body, { headers: { ...headers, "Content-Type": "application/json" } });

@@ -247,6 +247,12 @@
 .abc-venue-grade[data-grade="G2"] { color: #fff; background: #536340; }
 .abc-venue-grade[data-grade="G3"] { color: #fff; background: #225487; }
 .abc-venue-mark { white-space: nowrap; }
+.abc-venue-day {
+  display: block;
+  margin-block-start: .18rem;
+  font-size: .75rem;
+  line-height: 1.2;
+}
 .abc-venue-tile .abc-venue-note {
   display: block;
   color: var(--subtle);

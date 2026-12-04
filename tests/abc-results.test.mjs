@@ -72,6 +72,16 @@ test('daily schedule keeps grade, series, session and cancellation on the matchi
   ]);
 });
 
+test('daily schedule reads the official meeting day for each venue', () => {
+  const row = (venue, day, title = '記念競走') => '<tr><td><a href="/owpc/pc/race/raceindex?jcd=' +
+    venue + '&amp;hd=' + stamp + '">' + title + '</a></td><td>11/22-11/27<br><span>' + day + '</span></td></tr>';
+  const html = '<table>' + row('02', '初日') + row('05', '３日目') + row('08', '最終日') +
+    row('09', '', '優勝戦 初日') + row('10', '２日目') + row('10', '３日目') + '</table>';
+  const statuses = statusesFromDaily(html, stamp, venuesFromDaily(html, stamp));
+  assert.deepEqual(statuses.map(({ venue, meetingDay }) => [venue, meetingDay]),
+    [['02', '初日'], ['05', '3日目'], ['08', '最終日'], ['09', null], ['10', null]]);
+});
+
 test('venue race lists supply deadlines for the matching date and venue', () => {
   const raceRow = (race, time, venue = '14', date = stamp) => '<tr><td><a href="/owpc/pc/race/racelist?rno=' +
     race + '&amp;jcd=' + venue + '&amp;hd=' + date + '">' + race + 'R</a></td><td>' + time + '</td></tr>';
