@@ -21,6 +21,11 @@ export function classify(boats) {
   if (!patterns.has(pattern)) return null;
 
   const group = lanes[0] === 1 ? (pattern === '1234' ? 'A' : 'B') : 'C';
+  if (group === 'C') {
+    const grade = boats.find(boat => boat.lane === 1).grade;
+    if (grade === 'A1' || grade === 'A2') return null;
+    if (grade !== 'B1' && grade !== 'B2') throw Error('1号艇の級別を確認できません。');
+  }
   let forms;
   if (group === 'A') forms = ['1-234-234'];
   else if (group === 'B') forms = ['1-' + lanes.slice(1, 4).join('') + '-' + lanes.slice(1, 5).join('')];

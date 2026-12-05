@@ -23,7 +23,7 @@ const route=loadModule('app/api/sns-entry/route.ts',id=>id.endsWith('boatrace')?
     if(new URL(source).searchParams.get('rno')==='2')throw Error('temporary upstream error');
     return source;
   }
-}:{entryDeadline:()=>null,parseEntry:(source,stamp,venue,race)=>[{source,stamp,venue,race,lane:1,nationalTwo:'42.11'}]},{caches});
+}:{entryDeadline:()=>null,parseEntry:(source,stamp,venue,race)=>[{source,stamp,venue,race,lane:1,nationalTwo:'42.11',grade:'A2'}]},{caches});
 const get=query=>route.GET(new Request('https://example.org/api/sns-entry?date=2026-11-26&venue=17&'+query));
 const batch=await get('races=1,2,3,4,5,6,7,8,9,10,11,12');
 assert.equal(batch.status,200);
@@ -77,7 +77,7 @@ assert.deepEqual(pc.entries, phone.entries);
 assert.equal(attempts.length, coldStart + 2);
 const extracted = await (await route.rosterResponse(req('races=1,3&view=abc'), shared)).json();
 assert.deepEqual(extracted.entries.map(entry=>entry.boats[0]), [
-  {lane:1,nationalTwo:'42.11'}, {lane:1,nationalTwo:'42.11'},
+  {lane:1,nationalTwo:'42.11',grade:'A2'}, {lane:1,nationalTwo:'42.11',grade:'A2'},
 ]);
 assert.equal(attempts.length, coldStart + 2);
 

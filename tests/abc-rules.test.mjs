@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { classify, raceColor } from '../public/creator/abc-rules.js';
 
-const boats = rank => [...rank].map((lane, i) => ({ lane: Number(lane), nationalTwo: String(60 - 10 * i) }));
+const boats = (rank, firstGrade = 'B1') => [...rank].map((lane, i) => ({
+  lane: Number(lane), nationalTwo: String(60 - 10 * i), grade: lane === '1' ? firstGrade : 'A1',
+}));
 test('ABC applies the confirmed formations to the correct physical lanes', () => {
   const a = classify(boats('143265'));
   assert.equal(a.group, 'A');
@@ -32,6 +34,16 @@ test('ABC applies the confirmed formations to the correct physical lanes', () =>
   assert.equal(classify(boats('234156')).group, 'C');
   assert.equal(classify(boats('234516')), null);
   assert.equal(classify(boats('125634')), null);
+});
+
+test('only C excludes an A1 or A2 racer in lane one', () => {
+  for (const grade of ['A1', 'A2']) {
+    assert.equal(classify(boats('231546', grade)), null);
+    assert.equal(classify(boats('123456', grade)).group, 'A');
+    assert.equal(classify(boats('123546', grade)).group, 'B');
+  }
+  assert.deepEqual(classify(boats('231546', 'B2')), classify(boats('231546', 'B1')));
+  assert.throws(() => classify(boats('231546', null)), /1号艇の級別/);
 });
 
 test('ties follow the inside lane, with zero accepted and missing rates held', () => {
