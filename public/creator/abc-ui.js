@@ -1,4 +1,4 @@
-import { classify, raceColor } from './abc-rules.js?v=20261127';
+import { classify, raceColor } from './abc-rules.js?v=20261205-c-grade';
 import { accessDay } from './abc-storage.js?v=20261128-results';
 import { mountRaceCards } from './abc-racecards.js?v=20261204-meeting-day';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
@@ -42,6 +42,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
         <button id="abc-reconcile">${extractMode ? '結果を照合' : '結果照会'}</button>
       </div>
     </div>
+    ${extractMode ? '<p>Cは1号艇がA1・A2のレースを除外します。</p>' : ''}
     ${extractMode ? '<details><summary>開催場を指定（未選択は全開催場）</summary><div id="abc-venues" class="abc-venues"></div></details>' : ''}
     <p id="abc-status" role="status" aria-live="polite"></p>
     <details id="abc-issues" hidden><summary>取得できなかったレース</summary><ul></ul></details>

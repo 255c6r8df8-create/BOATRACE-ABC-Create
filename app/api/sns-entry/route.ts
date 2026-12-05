@@ -99,7 +99,7 @@ export async function rosterResponse(request:Request, shared?: RosterStore, back
   else await saving;
  }
  const output = entries.map(entry => !abc || 'error' in entry ? entry : {
-  ...entry, boats:entry.boats.map(({lane,nationalTwo})=>({lane,nationalTwo})),
+  ...entry, boats:entry.boats.map(({lane,nationalTwo,grade})=>({lane,nationalTwo,grade})),
  });
  if(!batch) return Response.json(output[0],{status:'error' in output[0]?422:200,headers});
  return Response.json({date:date.iso,venue,entries:output},{headers});
