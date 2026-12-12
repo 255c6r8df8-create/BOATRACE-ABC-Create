@@ -1,7 +1,7 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
-import { mountRaceCards } from './abc-racecards.js?v=race-picker-3';
+import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=venue-schedule';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
@@ -356,18 +356,6 @@ function render() {
   $('abc-daily-totals').replaceChildren(dailyTotals());
 }
 
-let schedulePrefetch;
-
-function prefetchExtractionSchedule(date) {
-  if (!extractMode || !datePattern.test(date) || schedulePrefetch?.date === date) return;
-  const promise = api('schedule', { date });
-  schedulePrefetch = { date, promise, requestedAt: Date.now() };
-  // Extraction can retry if the speculative request failed before the click.
-  void promise.catch(() => {
-    if (schedulePrefetch?.promise === promise) schedulePrefetch = undefined;
-  });
-}
-
 async function loadDate(fromAction = false) {
   const date = dateInput.value;
   const token = ++readId;
@@ -378,7 +366,7 @@ async function loadDate(fromAction = false) {
   if (yodTheme) url.searchParams.set('layout', 'yod');
   $('abc-other-view').href = url;
   if (!fromAction) {
-    prefetchExtractionSchedule(date);
+    if (extractMode && datePattern.test(date)) void getVenueSchedule(api, date).catch(() => {});
     loading = true;
     day = emptyDay();
     setIssues([]);
@@ -404,7 +392,7 @@ async function loadDate(fromAction = false) {
 
 async function api(path, params) {
   const response = await fetch('/api/' + path + '?' + new URLSearchParams(params), {
-    cache: 'no-store',
+    cache: path === 'schedule' && !params.venue ? 'default' : 'no-store',
     signal: AbortSignal.timeout(65_000),
   });
   const data = await response.json();
@@ -697,10 +685,7 @@ async function extract(date) {
   const selectedVenues = new Set([...document.querySelectorAll('#abc-venues input:checked')].map(input => input.value));
   const selectedRace = Number($('abc-race').value);
   note('公式開催情報を取得中');
-  const prefetched = schedulePrefetch;
-  schedulePrefetch = undefined;
-  const current = prefetched?.date === date && Date.now() - prefetched.requestedAt < 15_000;
-  const schedule = current ? await prefetched.promise : await api('schedule', { date });
+  const { schedule } = await getVenueSchedule(api, date);
   if (schedule.date !== date || !Array.isArray(schedule.statuses) || !Array.isArray(schedule.venues) ||
       !schedule.venues.length || schedule.venues.some(venue => !venueName(venue))) throw Error('公式開催情報を確認できません。');
 

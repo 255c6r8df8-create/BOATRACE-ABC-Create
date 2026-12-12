@@ -2,6 +2,14 @@ import { dailyUrl, deadlinesFromVenueListing, fetchOfficialHtml, listingUrl, par
 
 export const dynamic = "force-dynamic";
 
+const scheduleCacheSeconds = 45;
+
+function cacheHeaders(retrievedAt: string) {
+  const age = Math.ceil((Date.now() - Date.parse(retrievedAt)) / 1000);
+  const remaining = Number.isFinite(age) ? Math.max(0, scheduleCacheSeconds - Math.max(0, age)) : 0;
+  return { "Cache-Control": remaining ? `public, max-age=${remaining}` : "no-store" };
+}
+
 export async function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
@@ -16,15 +24,17 @@ export async function GET(request: Request) {
     const key = new URL("/api/schedule", request.url);
     key.search = new URLSearchParams({ date: iso, cache: "venues-v2" }).toString();
     const cached = await cache?.match(key.href).catch(() => undefined);
-    const headers = { "Cache-Control": "no-store" };
-    if (cached) return new Response(cached.body, { headers: { ...headers, "Content-Type": "application/json" } });
+    if (cached) {
+      const result = await cached.json().catch(() => null) as { retrievedAt: string } | null;
+      if (result) return Response.json(result, { headers: cacheHeaders(result.retrievedAt) });
+    }
     const url = dailyUrl(stamp);
     const html = await fetchOfficialHtml(url);
     const venues = venuesFromDaily(html, stamp);
     if (!venues.length) return Response.json({ error: "公式開催一覧から開催場を確認できません。開催がない日や公開前の可能性があります。", source: url }, { status: 422 });
     const result = { date: iso, venues, statuses: statusesFromDaily(html, stamp, venues), source: url, retrievedAt: new Date().toISOString() };
-    await cache?.put(key.href, Response.json(result, { headers: { "Cache-Control": "public, max-age=45" } })).catch(() => {});
-    return Response.json(result, { headers });
+    await cache?.put(key.href, Response.json(result, { headers: { "Cache-Control": `public, max-age=${scheduleCacheSeconds}` } })).catch(() => {});
+    return Response.json(result, { headers: cacheHeaders(result.retrievedAt) });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "開催一覧を取得できません。" }, { status: 502 });
   }

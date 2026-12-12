@@ -4,6 +4,8 @@ const venueCodes = Array.from({ length: 24 }, (_, index) => String(index + 1).pa
 const cachePrefix = 'BOATRACE_RACECARDS_V1|';
 const scheduleCachePrefix = 'BOATRACE_VENUE_SCHEDULE_V1|';
 const scheduleRefreshAfter = 45_000;
+const recentSchedules = new Map();
+const pendingSchedules = new Map();
 const cacheLifetime = 3 * 86_400_000;
 const gradeBadges = new Set(['SG', 'PG1', 'G1', 'G2', 'G3', '一般']);
 const sessionMarks = new Map([
@@ -32,18 +34,41 @@ function validSchedule(schedule, date) {
 }
 
 function readSchedule(date) {
+  const recent = recentSchedules.get(date);
+  if (recent && Date.now() - recent.savedAt < cacheLifetime) return recent;
   try {
     const key = scheduleCachePrefix + date;
     const stored = JSON.parse(localStorage.getItem(key));
-    if (validSchedule(stored?.schedule, date) && Date.now() - stored.savedAt < cacheLifetime) return stored.schedule;
+    if (validSchedule(stored?.schedule, date) && Date.now() - stored.savedAt < cacheLifetime) return stored;
     localStorage.removeItem(key);
   } catch {}
 }
 
 function storeSchedule(schedule) {
+  const savedAt = Date.now();
+  const retrievedAt = Date.parse(schedule.retrievedAt);
+  const stored = { schedule, savedAt: Number.isFinite(retrievedAt) ? Math.min(savedAt, retrievedAt) : savedAt };
+  recentSchedules.delete(schedule.date);
+  recentSchedules.set(schedule.date, stored);
+  if (recentSchedules.size > 6) recentSchedules.delete(recentSchedules.keys().next().value);
   try {
-    localStorage.setItem(scheduleCachePrefix + schedule.date, JSON.stringify({ schedule, savedAt: Date.now() }));
+    localStorage.setItem(scheduleCachePrefix + schedule.date, JSON.stringify(stored));
   } catch {}
+  return stored;
+}
+
+export function getVenueSchedule(api, date) {
+  const stored = readSchedule(date);
+  if (stored && Date.now() - stored.savedAt < scheduleRefreshAfter) return Promise.resolve(stored);
+  let pending = pendingSchedules.get(date);
+  if (!pending) {
+    pending = api('schedule', { date }).then(schedule => {
+      if (!validSchedule(schedule, date)) throw Error('開催情報が不正です。');
+      return storeSchedule(schedule);
+    }).finally(() => pendingSchedules.delete(date));
+    pendingSchedules.set(date, pending);
+  }
+  return pending;
 }
 
 function readCache(date, venue) {
@@ -426,13 +451,15 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     if (!schedule) venueStatus.textContent = '開催情報を確認中…';
     venueRetry.hidden = true;
     try {
-      const response = await api('schedule', { date: day });
+      const { schedule: response, savedAt } = await getVenueSchedule(api, day);
       if (scheduleRequest !== request) return;
-      if (!validSchedule(response, day)) throw Error('開催情報が不正です。');
-      scheduleCheckedAt = Date.now();
-      storeSchedule(response);
+      scheduleCheckedAt = savedAt;
       showSchedule(response);
       venueStatus.textContent = response.venues.length ? '' : 'この日の開催場はありません。';
+      if (day === todayJapan() && response.venues.length) {
+        const nextDay = new Date(Date.parse(day + 'T00:00:00Z') + 86_400_000).toISOString().slice(0, 10);
+        void getVenueSchedule(api, nextDay).catch(() => {});
+      }
     } catch {
       if (scheduleRequest !== request) return;
       venueStatus.textContent = schedule ? '保存した開催情報を表示中です。' : '開催情報を取得できませんでした。';
@@ -470,7 +497,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       return;
     }
     const saved = readSchedule(date);
-    if (saved) showSchedule(saved);
+    if (saved) showSchedule(saved.schedule);
     else venueGrid.replaceChildren(...venueCodes.map(venueTile));
     void loadSchedule();
   }
