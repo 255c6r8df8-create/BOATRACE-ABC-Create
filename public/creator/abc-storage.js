@@ -193,19 +193,25 @@ export async function readLocalHistoryDay(date) {
   return accessDatabase(date, null, backup).catch(() => backup);
 }
 
-// The current-day read imports that day. Recover earlier days for cumulative analysis.
+export async function restoreMissingDay(date, saved) {
+  if (!Number.isSafeInteger(saved?.savedAt) || saved.savedAt <= 0 ||
+      !saved.entries || !saved.results ||
+      (!Object.keys(saved.entries).length && !Object.keys(saved.results).length)) return false;
+  const { day } = await requestHost('read', date);
+  if (day) return false;
+  // A null expected version preserves a day saved by another tab in the meantime.
+  const reply = await requestHost('save', date, { expected: null, day: saved });
+  return !reply.conflict;
+}
+
+// The current-day read imports that day. Recover the other saved days for cumulative analysis.
 export async function restoreMissingLocalDays(since, currentDate) {
   if (window.parent === window ||
       new URL(window.location.href).searchParams.get('app_storage') !== 'host-v1') return;
 
   const dates = (await localHistoryDates(since)).filter(date => date !== currentDate);
   for (let index = 0; index < dates.length; index += 4) {
-    await Promise.allSettled(dates.slice(index, index + 4).map(async date => {
-      const saved = await readLocalHistoryDay(date);
-      if (!saved?.savedAt || (!Object.keys(saved.entries).length && !Object.keys(saved.results).length)) return;
-      const { day } = await requestHost('read', date);
-      // A null expected version preserves a day saved by another tab in the meantime.
-      if (!day) await requestHost('save', date, { expected: null, day: saved });
-    }));
+    await Promise.allSettled(dates.slice(index, index + 4).map(async date =>
+      restoreMissingDay(date, await readLocalHistoryDay(date))));
   }
 }
