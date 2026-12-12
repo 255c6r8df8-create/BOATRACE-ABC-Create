@@ -1,4 +1,4 @@
-import { classificationVersion, classify, eligibleLaneOne, raceColor } from './abc-rules.js?v=grade-review-2';
+import { classify, raceColor } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay } from './abc-storage.js?v=20261128-results';
 import { mountRaceCards } from './abc-racecards.js?v=race-picker-3';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
@@ -58,7 +58,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
         <button id="abc-reconcile">${extractMode ? '結果を照合' : '結果照会'}</button>
       </div>
     </div>
-    ${extractMode ? '<p>1号艇の級別は、A・BがA1・A2、CがB1・B2です。</p><p id="abc-grade-pending" hidden>旧条件で抽出した当日のレースは「ABCを抽出」で級別を再確認できます。</p>' : ''}
+    ${extractMode ? '<p>1号艇の級別は、A・BがA1・A2、CがB1・B2です。</p>' : ''}
     ${extractMode ? '<details><summary>開催場を指定（未選択は全開催場）</summary><div id="abc-venues" class="abc-venues"></div></details>' : ''}
     <p id="abc-status" role="status" aria-live="polite"></p>
     <details id="abc-issues" hidden><summary>取得できなかったレース</summary><ul></ul></details>
@@ -164,16 +164,6 @@ let refreshAfterAction = false;
 let readId = 0;
 let loading = false;
 const checkedDates = new Set();
-const gradeReviewKey = 'BOATRACE_ABC_GRADE_REVIEW_V1';
-const gradeReviews = new Map();
-try {
-  for (const [key, allowed] of JSON.parse(localStorage.getItem(gradeReviewKey) ?? '[]')) {
-    if (typeof key === 'string' && key.slice(0, 10) >= today() && typeof allowed === 'boolean') {
-      gradeReviews.set(key, allowed);
-    }
-  }
-} catch {}
-
 const raceCards = extractMode ? null : mountRaceCards({
   venueButton: $('abc-card-venue'),
   venuePanel: $('abc-venue-panel'),
@@ -279,38 +269,8 @@ function table(columns, rows) {
   return node;
 }
 
-function closedRace(row, date, now) {
-  const status = day.results[raceKey(row.venue, row.race)]?.status;
-  return status === 'confirmed' || status === 'cancelled' ||
-    (row.deadline && Date.parse(date + 'T' + row.deadline + ':00+09:00') <= now);
-}
-
-function reviewKey(row, date) {
-  return date + '|' + raceKey(row.venue, row.race) + '|' + row.retrievedAt;
-}
-
-function needsGradeReview(row, date) {
-  return row.selection && row.classificationVersion !== classificationVersion &&
-    !gradeReviews.has(reviewKey(row, date));
-}
-
-function eligibleDay() {
-  const date = dateInput.value;
-  if (date < today()) return day;
-  const entries = Object.fromEntries(Object.entries(day.entries).map(([key, row]) => [
-    key,
-    row.selection && row.classificationVersion !== classificationVersion &&
-      gradeReviews.get(reviewKey(row, date)) !== true ? { ...row, selection: null } : row,
-  ]));
-  return { ...day, entries };
-}
-
 function render() {
-  const selectedDay = eligibleDay();
-  const gradeNotice = $('abc-grade-pending');
-  if (gradeNotice) gradeNotice.hidden = dateInput.value < today() ||
-    !Object.values(day.entries).some(row => needsGradeReview(row, dateInput.value));
-  const races = Object.values(selectedDay.entries).filter(row => row.selection)
+  const races = Object.values(day.entries).filter(row => row.selection)
     .sort((a, b) => (a.deadline || '99:99').localeCompare(b.deadline || '99:99') ||
       a.venue.localeCompare(b.venue) || a.race - b.race);
   if ($('abc-extract')) $('abc-extract').disabled = busy || loading;
@@ -324,7 +284,7 @@ function render() {
   const outcome = new Map(resolved.rows.map(row => [row.key, row]));
   if (raceCards) {
     if (!$('abc-card-panel').hidden) raceCards.updateDate(dateInput.value);
-    raceCards.updateSelections(dateInput.value, selectedDay, outcome);
+    raceCards.updateSelections(dateInput.value, day, outcome);
   }
   const group = $('abc-group').value;
   const color = $('abc-color').value;
@@ -762,9 +722,8 @@ async function extract(date) {
       const key = raceKey(venue, race);
       if (status.cancelledFrom && race >= status.cancelledFrom) continue;
       const entry = day.entries[key];
-      const officialTime = Date.parse(entry?.sourceRetrievedAt ?? entry?.retrievedAt);
-      if (entry && (historical || (closedRace(entry, date, now) && !needsGradeReview(entry, date)) ||
-          (entry.classificationVersion === classificationVersion && officialTime > now - 60_000))) {
+      const deadline = entry?.deadline && Date.parse(date + 'T' + entry.deadline + ':00+09:00');
+      if (entry && (historical || (deadline && deadline <= now) || Date.parse(entry.retrievedAt) > now - 60_000)) {
         reused++;
         continue;
       }
@@ -791,28 +750,8 @@ async function extract(date) {
         const source = 'https://www.boatrace.jp/owpc/pc/race/racelist?rno=' + race + '&jcd=' + venue + '&hd=' + date.replaceAll('-', '');
         if (entry.date !== date || entry.venue !== venue || entry.source !== source ||
             !Number.isFinite(Date.parse(entry.retrievedAt))) throw Error('出走表の出典を確認できません。');
-        const key = raceKey(venue, race);
-        const previous = day.entries[key];
-        const upgrading = previous && previous.classificationVersion !== classificationVersion;
-        if (previous && (historical || closedRace(previous, date, Date.now()) || closedRace(entry, date, Date.now()))) {
-          if (!historical && needsGradeReview(previous, date)) {
-            const laneOne = entry.boats?.find(boat => boat.lane === 1);
-            gradeReviews.set(reviewKey(previous, date), eligibleLaneOne(previous.selection.group, laneOne?.grade));
-            try { localStorage.setItem(gradeReviewKey, JSON.stringify([...gradeReviews].slice(-600))); } catch {}
-          }
-          continue;
-        }
-        const officialTime = Date.parse(entry.retrievedAt);
-        const previousOfficialTime = Date.parse(previous?.sourceRetrievedAt ?? previous?.retrievedAt);
-        if (upgrading && officialTime < previousOfficialTime) {
-          throw Error('前回より古い出走表のため、級別を再確認できませんでした。');
-        }
-        // A rules-only refresh of the same cached roster must also win in device sync.
-        const retrievedAt = upgrading
-          ? new Date(Math.max(officialTime, (Date.parse(previous.retrievedAt) || 0) + 1)).toISOString()
-          : entry.retrievedAt;
-        changes[key] = { venue, race, source, retrievedAt, sourceRetrievedAt: entry.retrievedAt,
-          deadline: entry.deadline, classificationVersion, selection: classify(entry.boats) };
+        changes[raceKey(venue, race)] = { venue, race, source, retrievedAt: entry.retrievedAt,
+          deadline: entry.deadline, selection: classify(entry.boats) };
       } catch (error) {
         issues.push(raceName(venue, race) + '：' + error.message);
       }
@@ -821,7 +760,7 @@ async function extract(date) {
     note('公式出走表を取得中 ' + done + ' / ' + total + 'R');
   });
   const warning = await save(date, { entries: changes });
-  const selected = Object.values(eligibleDay().entries).filter(row => row.selection);
+  const selected = Object.values(day.entries).filter(row => row.selection);
   const cancelled = selected.filter(row => day.results[raceKey(row.venue, row.race)]?.status === 'cancelled').length;
   note('ABC抽出 ' + (selected.length - cancelled) + 'R' + (cancelled ? ' ／ 中止 ' + cancelled + 'R' : '') +
     (reused ? ' ／ 出走表再利用 ' + reused + 'R' : '') +
@@ -839,7 +778,7 @@ function validResult(result) {
 }
 
 async function reconcile(date) {
-  const rows = Object.values(eligibleDay().entries).filter(row => row.selection);
+  const rows = Object.values(day.entries).filter(row => row.selection);
   if (!rows.length) return;
   note('公式結果一覧と払戻を取得中');
   checkedDates.add(date);
@@ -898,7 +837,7 @@ async function reconcile(date) {
 function checkPendingResults() {
   const date = dateInput.value;
   if (extractMode || $('abc-summary').hidden || loading || busy || checkedDates.has(date)) return;
-  const pending = Object.entries(eligibleDay().entries).some(([key, row]) =>
+  const pending = Object.entries(day.entries).some(([key, row]) =>
     row.selection && !['confirmed', 'cancelled'].includes(day.results[key]?.status));
   if (pending) void run(reconcile);
 }

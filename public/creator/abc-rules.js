@@ -1,9 +1,7 @@
 const patterns = new Set(['1234', '1235', '1236', '1245', '1345']);
 const holeForms = ['12-124-124', '12-125-125', '13-134-134', '13-135-135'];
 
-export const classificationVersion = 1;
-
-export function eligibleLaneOne(group, grade) {
+function eligibleLaneOne(group, grade) {
   const aGrade = grade === 'A1' || grade === 'A2';
   const bGrade = grade === 'B1' || grade === 'B2';
   if (!aGrade && !bGrade) throw Error('1号艇の級別を確認できません。');
