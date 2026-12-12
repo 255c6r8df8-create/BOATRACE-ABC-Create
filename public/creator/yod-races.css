@@ -138,3 +138,55 @@ body.yod-races {
 .yod-races .yod-place .abc-lane-4 { background: #1555a7; color: #fff; }
 .yod-races .yod-place .abc-lane-5 { background: #f3ce44; color: #231b0c; }
 .yod-races .yod-place .abc-lane-6 { background: #147354; color: #fff; }
+
+/* Keep all six rows in view on phones with the Safari toolbar visible. */
+.yod-races #abc-venue-grid { gap: 3px; }
+.yod-races #abc-venue-grid .abc-venue-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(44px, calc((100dvh - 114px) / 6), 54px);
+  padding: 2px 1px;
+  gap: 2px;
+  line-height: 1.1;
+}
+.yod-venue-name { font-weight: 800; }
+.yod-venue-meta { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 1px 4px; }
+.yod-races .yod-venue-meta .abc-venue-badges, .yod-races .yod-venue-meta .abc-venue-day {
+  margin: 0;
+  line-height: 1.05;
+  font-size: .64rem;
+}
+.yod-races .yod-venue-meta .abc-venue-grade { padding: 1px 3px; }
+.yod-races .yod-venue-meta .abc-venue-badges { gap: 0 2px; }
+.yod-races .abc-view-switch button, #abc-date-shortcuts button { min-height: 32px; }
+.yod-races .abc-view-switch { padding: 3px; margin: 0 0 4px; }
+
+.yod-extract #abc-app > header {
+  display: flex;
+  align-items: center;
+  margin: 3px 0 8px;
+  padding: 4px 2px;
+}
+.yod-extract #abc-app > header h1 { color: #17416d; }
+.yod-races :is(.panel, .abc-race-group) { color: #172b42; }
+.yod-races .abc-muted { color: #536981; }
+.yod-races .abc-controls :is(input,select,button), .yod-races :is(.abc-filters, #abc-formation) :is(input,select,button) {
+  color-scheme: light;
+}
+.yod-extract .abc-race-controls {
+  padding: 10px;
+  background: linear-gradient(#fff,#edf6ff);
+}
+.yod-extract .abc-controls { gap: 8px; }
+.yod-extract .abc-controls :is(button,input,select) { min-height: 40px; }
+.yod-extract #abc-extract { color: #fff; background: #165ea7; }
+
+@media (max-height: 500px) {
+  .yod-races #abc-venue-grid .abc-venue-tile { min-height: 44px; }
+  .yod-races .abc-race-controls { margin-bottom: 3px; padding: 3px; }
+  .yod-races .abc-controls { margin-top: 2px; }
+  .yod-races .abc-view-switch { padding: 2px; margin-bottom: 3px; }
+  .yod-races .abc-view-switch button, #abc-date-shortcuts button { min-height: 29px; }
+}

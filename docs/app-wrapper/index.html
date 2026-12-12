@@ -26,7 +26,7 @@
 .screen-view{height:calc(100dvh - 94px);flex:1;display:flex;flex-direction:column;min-height:600px}.screen-toolbar{display:flex;align-items:center;justify-content:space-between;padding:20px 22px 18px;gap:10px}.back{display:flex;align-items:center;gap:5px;border:0;padding:8px 2px;color:#c0ccda;background:none;font-size:13px;min-height:40px}.back svg{width:17px;height:17px}.screen-name{margin:0;font-size:15px;font-weight:650;letter-spacing:.5px}.screen-counter{font-size:11px;color:var(--muted);letter-spacing:1.5px}
 .site-window{margin:0 18px 20px;flex:1;min-height:340px;border:1px solid #344455;border-radius:19px;overflow:hidden;display:flex;flex-direction:column;background:#121d29;box-shadow:0 12px 32px #070c1325}.window-heading{height:43px;display:flex;align-items:center;gap:6px;padding:0 15px;border-bottom:1px solid #2a3a4b;background:#182431}.window-dot{width:5px;height:5px;background:#4f6578;border-radius:50%}.window-heading small{margin-left:8px;font-size:10px;color:#a5b6c6;letter-spacing:1.4px}.site-frame{height:100%;border:0;width:100%;flex:1;min-height:350px;background:#121d29}
 .bottom-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:9px 6px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #2a3747;background:#111c28;gap:2px;position:sticky;bottom:0}.nav-item{background:none;color:#8298ad;border:0;border-radius:11px;padding:9px 1px 7px;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;min-height:59px}.nav-item svg{width:21px;height:21px}.nav-item span{font-size:10px;line-height:1.35;white-space:pre-line;text-align:center;min-height:41px;display:flex;align-items:center;justify-content:center}.nav-item[aria-current=page]{background:#1b363b;color:#8ce6db}.nav-item:hover{background:#20313f}
-@media(min-width:600px){body{padding:28px 0}.app{border-radius:27px;overflow:hidden;min-height:820px}.screen-view{min-height:725px}.home{padding-top:32px}.app-header{padding-top:27px}.menu-card{min-height:88px}.bottom-nav{position:static}.site-frame{min-height:450px}}
+@media(min-width:600px){body{padding:28px 0}.app{border-radius:27px;overflow:hidden;min-height:820px}.screen-view{min-height:725px}.home{padding-top:32px}.app-header{padding-top:11px}.menu-card{min-height:88px}.bottom-nav{position:static}.site-frame{min-height:450px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .management-panel{padding:22px 18px;overflow:auto;flex:1}.management-panel h2{font-size:21px;margin:0 0 12px}.management-status{font-size:13px;color:#f1cb86;background:#352d21;border:1px solid #635033;border-radius:12px;padding:13px;margin:0 0 20px}.management-link{display:block;color:var(--text);text-decoration:none;background:var(--panel);border:1px solid var(--line);padding:16px;border-radius:13px;margin:0 0 12px}.management-link strong{display:block;font-size:15px}.management-link span{display:block;font-size:12px;color:var(--muted);margin-top:5px}.management-panel p.management-note{font-size:12px;color:var(--muted);line-height:1.8}.management-panel a:hover{border-color:var(--accent)}
 .management-primary{border-color:var(--accent);background:#1b363b}.management-panel details{margin-top:24px}.management-panel summary{cursor:pointer;padding:12px 0;font-size:14px}.management-panel details a:first-of-type{margin-top:12px}
@@ -39,26 +39,30 @@
 .abc-sync-dialog output{display:block;font-size:22px;font-weight:700;letter-spacing:.08em}
 .app{min-height:100dvh}
 #main-menu,.yod-brand{display:none}
-body.yod-results .yod-brand{display:grid;line-height:1.15;color:#17416d;text-shadow:0 1px 3px #fff;margin-right:auto}
-body.yod-results .yod-brand span{font:bold italic 20px/1.05 Georgia,serif}
-body.yod-results .yod-brand strong{font-size:20px}
-body.yod-results .brand>div,body.yod-results .sample-label{display:none}
-body.yod-results .bottom-nav::before{content:'';grid-column:1/-1;height:14px;background:url('./race-banner.webp') center 83% / cover}
-body.yod-results #main-menu{order:5}
-body.yod-results [data-item="1"]{order:2}
-body.yod-results [data-item="2"]{order:1}
-body.yod-results [data-item="3"]{order:4}
-body.yod-results [data-item="4"]{order:3}
-body.yod-results .screen-toolbar,body.yod-results .window-heading{display:none}
-body.yod-results .screen-view{height:auto;min-height:0;flex:1}
-body.yod-results .site-window{margin:0;border:0;border-radius:0;box-shadow:none;min-height:0}
-body.yod-results .site-frame{min-height:0}
-body.yod-results .bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr));position:static}
-body.yod-results #main-menu{display:flex}
-body.yod-results .nav-item:is([data-item="5"],[data-item="6"],[data-item="7"]){display:none}
-body.yod-results .nav-item span{min-height:28px}
-body.yod-results .app{height:100dvh}
-@media(min-width:600px){body.yod-results{padding:0}.yod-results .app{min-height:0}}
+.yod-brand{display:grid;line-height:1.15;color:#17416d;text-shadow:0 1px 3px #fff;margin-right:auto}
+.yod-brand span{font:bold italic 18px/1.05 Georgia,serif}
+.yod-brand strong{font-size:18px}
+.brand>div,.sample-label{display:none}
+body.yod-screen .bottom-nav::before{content:'';grid-column:1/-1;height:8px;background:url('./race-banner.webp') center 83% / cover}
+body.yod-screen #main-menu{order:5}
+body.yod-screen [data-item="1"]{order:2}
+body.yod-screen [data-item="2"]{order:1}
+body.yod-screen [data-item="3"]{order:4}
+body.yod-screen [data-item="4"]{order:3}
+body.yod-race-screen .screen-toolbar,body.yod-screen .window-heading{display:none}
+body.yod-screen .screen-view{height:auto;min-height:0;flex:1}
+body.yod-screen .site-window{margin:0;border:0;border-radius:0;box-shadow:none;min-height:0}
+body.yod-screen .site-frame{min-height:0}
+body.yod-screen .bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr));position:static}
+body.yod-screen #main-menu{display:flex}
+body.yod-screen .nav-item:is([data-item="5"],[data-item="6"],[data-item="7"]){display:none}
+.app-header{padding:calc(11px + env(safe-area-inset-top)) 14px 10px;flex:none}
+body.yod-screen .bottom-nav{padding:3px 6px calc(5px + env(safe-area-inset-bottom));flex:none}
+body.yod-screen .nav-item{padding:4px 1px;min-height:46px;gap:2px}
+body.yod-screen .nav-item span{min-height:27px;font-size:11px;font-weight:800;line-height:1.2}
+.menu-title{font-weight:800}
+body.yod-screen .app{height:100dvh}
+@media(min-width:600px){body.yod-screen{padding:0}.yod-screen .app{min-height:0}}
 </style>
 </head>
 <body>
@@ -126,7 +130,7 @@ const resultsURL='https://boatrace-abc-create.255c6r8df8.workers.dev/creator/fix
 const legacyResultsURL='https://boatrace-abc-results.pages.dev/';
 function freshResultsURL(){const url=new URL(new URL(location.href).searchParams.get('legacy')==='1'?legacyResultsURL:resultsURL);url.searchParams.set('app_view','20261127-host-storage');if(url.origin===new URL(resultsURL).origin){url.searchParams.set('app_storage','host-v1');url.searchParams.set('layout','yod');}return url.href;}
 let resultsNeedsRefresh=false;
-const creatorURL='https://boatrace-abc-create.255c6r8df8.workers.dev/creator/index.html?v=20261127-host-storage&app_storage=host-v1';
+const creatorURL='https://boatrace-abc-create.255c6r8df8.workers.dev/creator/index.html?v=20261127-host-storage&app_storage=host-v1&layout=yod';
 const icons={
  1:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
  2:'<path d="M7 3h7l4 4v14H6a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M9 12h6M9 16h6"/>',
@@ -144,10 +148,12 @@ for(const item of items){
  const card=document.createElement('button');card.className='menu-card';card.type='button';card.dataset.item=String(item.id);card.innerHTML='<span class="menu-icon">'+icon(item)+'</span><span class="menu-copy"><span class="menu-title">'+item.name+'<span class="menu-number">'+item.number+'</span></span><span class="menu-caption">'+item.caption+'</span></span>'+arrow;card.addEventListener('click',()=>{location.hash='item-'+item.id;});$('menu-list').append(card);
  const tab=document.createElement('button');tab.className='nav-item';tab.type='button';tab.dataset.item=String(item.id);tab.innerHTML=icon(item)+'<span>'+item.nav+'</span>';tab.addEventListener('click',()=>{location.hash='item-'+item.id;});$('bottom-nav').append(tab);
 }
-function sample(item){return '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#121d29;color:#eff6f8;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Noto Sans CJK JP",sans-serif}body{display:flex;align-items:center;justify-content:center;text-align:center;min-height:350px;padding:40px 22px}.sample{width:100%}.number{font-size:76px;line-height:1.15;font-weight:750;letter-spacing:-5px;color:#28424d;margin-bottom:23px}.mark{width:66px;height:66px;color:#83e0d3;border:1px solid #376264;background:#1c363d;border-radius:19px;margin:0 auto 24px;display:grid;place-items:center}.mark svg{width:31px;height:31px}.tag{font-size:10px;letter-spacing:2.6px;color:#83b6b7;margin:0 0 7px}h2{font-size:25px;font-weight:700;margin:0}p{font-size:12px;line-height:1.9;color:#94a8ba;margin:13px 0 0}.line{height:1px;width:45px;background:#376264;margin:24px auto 0}</style><div class="sample"><div class="number">'+item.number+'</div><div class="mark">'+icon(item)+'</div><p class="tag">'+([6,7].includes(item.id)?'':'SAMPLE SCREEN')+'</p><h2>'+item.name+'</h2><p>'+([6,7].includes(item.id)?'表示内容は未設定です。':'ここに「'+item.name+'」のサイトが入ります。')+'</p><div class="line"></div></div></html>';}
+function sample(item){return '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#f2f7fc;color:#172b42;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Noto Sans CJK JP",sans-serif}body{display:flex;align-items:center;justify-content:center;text-align:center;min-height:350px;padding:40px 22px}.sample{width:100%}.number{font-size:76px;line-height:1.15;font-weight:750;letter-spacing:-5px;color:#6596c4;margin-bottom:23px}.mark{width:66px;height:66px;color:#165ea7;border:1px solid #9bbfdf;background:#e7f2ff;border-radius:19px;margin:0 auto 24px;display:grid;place-items:center}.mark svg{width:31px;height:31px}.tag{font-size:10px;letter-spacing:2.6px;color:#165ea7;margin:0 0 7px}h2{font-size:25px;font-weight:700;margin:0}p{font-size:12px;line-height:1.9;color:#536981;margin:13px 0 0}.line{height:1px;width:45px;background:#9bbfdf;margin:24px auto 0}</style><div class="sample"><div class="number">'+item.number+'</div><div class="mark">'+icon(item)+'</div><p class="tag">'+([6,7].includes(item.id)?'':'SAMPLE SCREEN')+'</p><h2>'+item.name+'</h2><p>'+([6,7].includes(item.id)?'表示内容は未設定です。':'ここに「'+item.name+'」のサイトが入ります。')+'</p><div class="line"></div></div></html>';}
 function render(){
  const match=location.hash.match(/^#item-(\d+)$/),item=match?items.find(entry=>entry.id===Number(match[1])):!location.hash?items.find(entry=>entry.id===2):null;
- document.body.classList.toggle('yod-results',item?.id===2&&new URL(location.href).searchParams.get('legacy')!=='1');
+ const isCurrentRaceView=item?.id===2&&new URL(location.href).searchParams.get('legacy')!=='1';
+ document.body.classList.toggle('yod-screen',Boolean(item));
+ document.body.classList.toggle('yod-race-screen',item?.id===1||isCurrentRaceView);
  $('home-view').hidden=!!item;$('screen-view').hidden=!item;
  $('sns-frame').hidden=item?.id!==5;
  if(item?.id===5&&!$('sns-frame').hasAttribute('src'))$('sns-frame').src='sns/index.html?v=20261104-table8';

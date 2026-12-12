@@ -1,6 +1,6 @@
 import { classify, raceColor } from './abc-rules.js?v=20261205-c-grade';
 import { accessDay } from './abc-storage.js?v=20261128-results';
-import { mountRaceCards } from './abc-racecards.js?v=yod-layout-1';
+import { mountRaceCards } from './abc-racecards.js?v=yod-layout-2';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
@@ -29,8 +29,9 @@ const bPresetLabels = {
 };
 
 const extractMode = document.body.dataset.mode === 'extract';
-const yodLayout = !extractMode && new URL(location.href).searchParams.get('layout') === 'yod';
-if (yodLayout) document.body.classList.add('yod-races');
+const yodTheme = new URL(location.href).searchParams.get('layout') === 'yod';
+const yodLayout = yodTheme && !extractMode;
+if (yodTheme) document.body.classList.add('yod-races', extractMode ? 'yod-extract' : 'yod-schedule');
 const main = document.getElementById('abc-app');
 main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレース'}</h1>
   <a id="abc-other-view">${extractMode ? '本日のレース・集計' : 'レース選択'}</a></header>
@@ -357,6 +358,7 @@ async function loadDate(fromAction = false) {
   url.searchParams.set('date', date);
   const storageMode = new URL(location.href).searchParams.get('app_storage');
   if (storageMode) url.searchParams.set('app_storage', storageMode);
+  if (yodTheme) url.searchParams.set('layout', 'yod');
   $('abc-other-view').href = url;
   if (!fromAction) {
     loading = true;
