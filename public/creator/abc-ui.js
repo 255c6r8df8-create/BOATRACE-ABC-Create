@@ -1,4 +1,4 @@
-import { classify, raceColor } from './abc-rules.js?v=lane-one-grade-stable';
+import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay } from './abc-storage.js?v=20261128-results';
 import { mountRaceCards } from './abc-racecards.js?v=race-picker-3';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
@@ -7,7 +7,6 @@ import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates
 
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
 const groups = { A: 'A 本命', B: 'B 中穴', C: 'C 穴' };
-const colors = { '🔵': '🔵 1〜6R', '🟢': '🟢 7〜12R' };
 const emptyDay = () => ({ entries: {}, results: {} });
 const datePattern = /^20\d\d-\d\d-\d\d$/;
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -126,21 +125,15 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <h2>ABCレース一覧 <span id="abc-count"></span></h2>
     <div class="abc-filters">
       <label>分類 <select id="abc-group"><option value="">ABCカテゴリー別</option><option value="A">A 本命</option><option value="B">B 中穴</option><option value="C">C 穴</option></select></label>
-      <label>色 <select id="abc-color"><option value="">両方</option><option value="🔵">🔵 1〜6R</option><option value="🟢">🟢 7〜12R</option></select></label>
     </div>
-    ${extractMode ? '' : `<div id="abc-race-columns" class="abc-race-columns" role="group" aria-label="一覧に表示する列">
-      <button type="button" data-columns="results" aria-pressed="true" aria-controls="abc-races">結果</button>
-      <button type="button" data-columns="bets" aria-pressed="false" aria-controls="abc-races">買い目</button>
-    </div>`}
-    <div id="abc-races" data-columns="results"></div>
+    <div id="abc-races"></div>
   </section>
   ${extractMode ? '' : `<section id="abc-finish-summary" class="panel" hidden>
     <h2>着順の日別集計</h2>
     <div id="abc-finish-table" class="abc-table-wrap"></div>
     <p class="abc-muted">Cはパターンの4艇に1〜3着がすべて含まれるレースを数えます。</p>
   </section>`}
-  <section id="category-totals" class="panel"><h2>ABCの日別集計</h2><div id="abc-daily-totals" class="abc-table-wrap"></div></section>
-  <section id="color-totals" class="panel"><h2>色別集計</h2><div id="abc-color-totals" class="abc-table-wrap"></div>
+  <section id="category-totals" class="panel"><h2>ABCの日別集計</h2><div id="abc-daily-totals" class="abc-table-wrap"></div>
     <p class="abc-muted">各買い目を1点100円とした集計です。的中率は照合済みの有効レースで計算します。</p>
   </section>${extractMode ? '' : '</div>'}`;
 
@@ -213,14 +206,6 @@ if (raceCards) {
       }
     }).observe(document.documentElement);
   }
-
-  const columnButtons = $('abc-race-columns').querySelectorAll('button');
-  for (const button of columnButtons) {
-    button.addEventListener('click', () => {
-      $('abc-races').dataset.columns = button.dataset.columns;
-      for (const option of columnButtons) option.setAttribute('aria-pressed', String(option === button));
-    });
-  }
 }
 
 if (extractMode) {
@@ -287,8 +272,7 @@ function render() {
     raceCards.updateSelections(dateInput.value, day, outcome);
   }
   const group = $('abc-group').value;
-  const color = $('abc-color').value;
-  const shown = races.filter(row => (!group || row.selection.group === group) && (!color || raceColor(row.race) === color));
+  const shown = group ? races.filter(row => row.selection.group === group) : races;
   const countLabel = rows => {
     const cancelledCount = rows.filter(cancelled).length;
     return (rows.length - cancelledCount) + 'R' + (cancelledCount ? '（中止 ' + cancelledCount + 'R）' : '');
@@ -305,19 +289,16 @@ function render() {
     link.href = row.source;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    const lead = [row.deadline || '―', { content: [link] }, raceColor(row.race)];
+    const lead = [row.deadline || '―', { content: [link] }];
     const pattern = row.selection.pattern;
     const forms = { className: 'abc-forms', content: [row.selection.forms.join(' ／ ') + '（' + row.selection.tickets.length + '点）'] };
     const decision = { className: status === '的中' ? 'abc-hit' : '', content: [status] };
     const finish = result?.status === 'confirmed' ? result.order.join('-') : '―';
     const payout = result?.status === 'confirmed' ? yen(result.payout) : '―';
-    return extractMode ? [...lead, pattern, forms, decision, finish, payout] :
-      [...lead, decision, pattern, finish, payout, forms];
+    return [...lead, pattern, decision, finish, payout, forms];
   }
 
-  const columns = extractMode ?
-    ['締切', '場・R', '色', 'パターン', '買い目（艇番）', '照合', '結果', '配当'] :
-    ['締切', '場・R', '色', '照合', 'パターン', '結果', '配当', '買い目（艇番）'];
+  const columns = ['締切', '場・R', 'パターン', '照合', '結果', '配当', '買い目（艇番）'];
   const list = $('abc-races');
   list.replaceChildren();
   for (const [category, label] of Object.entries(groups)) {
@@ -344,10 +325,10 @@ function render() {
   }
   if (!races.length && !extractMode) list.append('レース選択でABCを抽出してください。');
 
-  function totals(labels, keyOf) {
+  function dailyTotals() {
     return table(['区分', '抽出', '照合済', '的中', '的中率', '的中時回収率', '的中払戻', '返還'],
-      Object.entries(labels).map(([key, label]) => {
-        const selected = active.filter(row => keyOf(row) === key).map(row => outcome.get(raceKey(row.venue, row.race)));
+      Object.entries(groups).map(([key, label]) => {
+        const selected = active.filter(row => row.selection.group === key).map(row => outcome.get(raceKey(row.venue, row.race)));
         const settled = selected.filter(row => row.status !== '未確定');
         const decided = settled.filter(row => row.active > 0);
         const hits = decided.filter(row => row.hit);
@@ -367,8 +348,7 @@ function render() {
     rates.className = 'abc-finish-table';
     $('abc-finish-table').replaceChildren(rates);
   }
-  $('abc-daily-totals').replaceChildren(totals(groups, row => row.selection.group));
-  $('abc-color-totals').replaceChildren(totals(colors, row => raceColor(row.race)));
+  $('abc-daily-totals').replaceChildren(dailyTotals());
 }
 
 async function loadDate(fromAction = false) {
@@ -892,7 +872,6 @@ if (yodLayout) {
   refreshDateShortcuts();
 }
 $('abc-group').addEventListener('change', render);
-$('abc-color').addEventListener('change', render);
 $('abc-extract')?.addEventListener('click', () => run(extract));
 $('abc-reconcile').addEventListener('click', () => run(reconcile));
 channel?.addEventListener('message', event => {
