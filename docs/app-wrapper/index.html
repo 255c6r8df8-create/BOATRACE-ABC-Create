@@ -43,7 +43,6 @@
 .yod-brand span{font:bold italic 18px/1.05 Georgia,serif}
 .yod-brand strong{font-size:18px}
 .brand>div,.sample-label{display:none}
-body.yod-screen .bottom-nav::before{content:'';grid-column:1/-1;height:8px;background:url('./race-banner.webp') center 83% / cover}
 body.yod-screen #main-menu{order:5}
 body.yod-screen [data-item="1"]{order:2}
 body.yod-screen [data-item="2"]{order:1}
@@ -82,7 +81,7 @@ body.yod-screen .app{height:100dvh}
  </main>
  <main class="screen-view" id="screen-view" hidden>
   <div class="screen-toolbar"><button class="back" id="back-home" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>ホーム</button><h1 class="screen-name" id="screen-name">レース選択</h1><span class="screen-counter" id="screen-counter">01 / 07</span></div>
-  <div class="site-window"><div class="window-heading" aria-hidden="true"><span class="window-dot"></span><span class="window-dot"></span><span class="window-dot"></span><small id="window-label">SITE 01</small></div><iframe class="site-frame" id="creator-frame" title="一覧作成サイト" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals" allow="storage-access" hidden></iframe><iframe class="site-frame" id="results-frame" title="本日の一覧・結果更新サイト" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals" allow="storage-access" hidden></iframe><iframe class="site-frame" id="site-frame" title="表示エリア" sandbox="" hidden></iframe></div>
+  <div class="site-window"><div class="window-heading" aria-hidden="true"><span class="window-dot"></span><span class="window-dot"></span><span class="window-dot"></span><small id="window-label">SITE 01</small></div><iframe class="site-frame" id="creator-frame" title="一覧作成サイト" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals" allow="storage-access" hidden></iframe><iframe class="site-frame" id="results-frame" referrerpolicy="origin" title="本日の一覧・結果更新サイト" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox allow-modals" allow="storage-access" hidden></iframe><iframe class="site-frame" id="site-frame" title="表示エリア" sandbox="" hidden></iframe></div>
   <section class="management-panel" id="management-panel" aria-labelledby="management-title" hidden>
    <h2 id="management-title">管理</h2>
    <p class="management-note">日別集計・累計と、追加・未記入項目を確認できます。</p>
@@ -128,7 +127,7 @@ body.yod-screen .app{height:100dvh}
 // 一覧作成は初回選択時に読み込み、タブ移動では再読み込みしない。
 const resultsURL='https://boatrace-abc-create.255c6r8df8.workers.dev/creator/fixed-daily.html';
 const legacyResultsURL='https://boatrace-abc-results.pages.dev/';
-function freshResultsURL(){const url=new URL(new URL(location.href).searchParams.get('legacy')==='1'?legacyResultsURL:resultsURL);url.searchParams.set('app_view','20261127-host-storage');if(url.origin===new URL(resultsURL).origin){url.searchParams.set('app_storage','host-v1');url.searchParams.set('layout','yod');}return url.href;}
+function freshResultsURL(){const url=new URL(new URL(location.href).searchParams.get('legacy')==='1'?legacyResultsURL:resultsURL);url.searchParams.set('app_view','20261127-host-storage');if(url.origin===new URL(resultsURL).origin){url.searchParams.set('app_storage','host-v1');url.searchParams.set('layout','yod');url.searchParams.set('banner','1');}return url.href;}
 let resultsNeedsRefresh=false;
 const creatorURL='https://boatrace-abc-create.255c6r8df8.workers.dev/creator/index.html?v=20261127-host-storage&app_storage=host-v1&layout=yod';
 const icons={
