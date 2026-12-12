@@ -1,5 +1,5 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
-import { accessDay } from './abc-storage.js?v=20261128-results';
+import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=cumulative-history';
 import { mountRaceCards } from './abc-racecards.js?v=race-picker-3';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
@@ -885,3 +885,4 @@ window.addEventListener('message', event => {
 });
 window.addEventListener('focus', () => { if (!busy) void loadDate(true); });
 void loadDate();
+void restoreMissingLocalDays(firstDate, dateInput.value);
