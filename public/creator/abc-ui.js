@@ -29,9 +29,19 @@ const bPresetLabels = {
 };
 
 const extractMode = document.body.dataset.mode === 'extract';
-const yodTheme = new URL(location.href).searchParams.get('layout') === 'yod';
+const pageParams = new URL(location.href).searchParams;
+const yodTheme = pageParams.get('layout') === 'yod';
 const yodLayout = yodTheme && !extractMode;
 if (yodTheme) document.body.classList.add('yod-races', extractMode ? 'yod-extract' : 'yod-schedule');
+
+function scheduleBannerURL() {
+  if (!yodLayout || pageParams.get('banner') !== '1' || !document.referrer) return null;
+  const parent = new URL(document.referrer);
+  if (parent.protocol !== 'https:' ||
+    !/^(?:[a-z0-9-]+\.)?boatrace-abc-app\.pages\.dev$/.test(parent.hostname)) return null;
+  return new URL('/yod-footer-wide.webp', parent.origin).href;
+}
+const bannerURL = scheduleBannerURL();
 const main = document.getElementById('abc-app');
 main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレース'}</h1>
   <a id="abc-other-view">${extractMode ? '本日のレース・集計' : 'レース選択'}</a></header>
@@ -63,6 +73,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       <div id="abc-venue-grid"></div>
       <p id="abc-venue-status" role="status"></p>
       <button id="abc-venue-retry" type="button" hidden>開催情報を再取得</button>
+      ${bannerURL ? '<div id="yod-schedule-banner" hidden><img class="yod-banner-fill" alt="" aria-hidden="true"><img class="yod-banner-art" alt="ターンで競り合うボートレースの5艇"></div>' : ''}
     </section>
     <div id="abc-card-content" hidden>
       ${yodLayout ? '<label class="yod-race-selection">レース<select id="abc-card-race"></select></label>' : ''}
@@ -134,6 +145,16 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
   </section>${extractMode ? '' : '</div>'}`;
 
 const $ = id => document.getElementById(id);
+if (bannerURL) {
+  const banner = $('yod-schedule-banner');
+  const art = banner.querySelector('.yod-banner-art');
+  art.addEventListener('load', () => {
+    banner.hidden = false;
+    document.body.classList.add('yod-schedule-with-banner');
+  }, { once: true });
+  banner.querySelector('.yod-banner-fill').src = bannerURL;
+  art.src = bannerURL;
+}
 const dateInput = $('abc-date');
 const note = message => { $('abc-status').textContent = message; };
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('boatrace-abc-days') : null;

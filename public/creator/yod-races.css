@@ -190,3 +190,33 @@ body.yod-races {
   .yod-races .abc-view-switch { padding: 2px; margin-bottom: 3px; }
   .yod-races .abc-view-switch button, #abc-date-shortcuts button { min-height: 29px; }
 }
+
+.yod-schedule-with-banner:has(#abc-card-panel:not([hidden]) #abc-venue-panel:not([hidden])) #abc-app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-bottom: 5px;
+}
+.yod-schedule-with-banner #abc-card-panel:has(#abc-venue-panel:not([hidden])):not([hidden]),
+.yod-schedule-with-banner #abc-venue-panel:not([hidden]) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  margin-bottom: 0;
+}
+#yod-schedule-banner:not([hidden]) {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  margin-top: 5px;
+  border-radius: 5px;
+  background: #071a33;
+}
+#yod-schedule-banner img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.yod-banner-fill { object-fit: cover; filter: blur(8px) brightness(.52); transform: scale(1.08); }
+.yod-banner-art { object-fit: contain; }
+
+@media (max-height: 600px) {
+  .yod-schedule-with-banner #abc-venue-grid .abc-venue-tile { min-height: 44px; }
+}
