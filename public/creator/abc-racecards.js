@@ -479,7 +479,8 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
   }
 
   function venueTile(venue) {
-    const tile = element('button', 'abc-venue-tile', venueName(venue));
+    const tile = element('button', 'abc-venue-tile', raceSelect ? undefined : venueName(venue));
+    if (raceSelect) tile.append(element('span', 'yod-venue-name', venueName(venue)));
     tile.type = 'button';
     tile.dataset.venue = venue;
     tile.setAttribute('aria-pressed', String(venue === selectedVenue));
@@ -503,8 +504,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
         icon.title = label;
         badges.append(icon);
       }
-      if (badges.childElementCount) tile.append(badges);
-      if (meeting?.meetingDay) tile.append(element('span', 'abc-venue-day', meeting.meetingDay));
+      const meta = raceSelect ? element('span', 'yod-venue-meta') : tile;
+      if (badges.childElementCount) meta.append(badges);
+      if (meeting?.meetingDay) meta.append(element('span', 'abc-venue-day', meeting.meetingDay));
+      if (raceSelect && meta.childElementCount) tile.append(meta);
       if (cancellation) {
         tile.append(element('span', 'abc-venue-note', cancellation === 1 ? '開催中止' : cancellation + 'R以降中止'));
       }
