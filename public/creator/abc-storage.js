@@ -157,3 +157,38 @@ export async function accessDay(date, changes) {
     return { ...fallback, storageWarning: ' ／ アプリ本体の保存分を確認できません。' };
   }
 }
+
+// Used by analysis to discover old iframe records without writing to either store.
+export async function localHistoryDates(since) {
+  const validDate = date => /^20\d\d-\d\d-\d\d$/.test(date) && date >= since;
+  const dates = new Set();
+  try {
+    const db = await database();
+    try {
+      const keys = await new Promise((resolve, reject) => {
+        const request = db.transaction('days', 'readonly').objectStore('days').getAllKeys();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      for (const key of keys) if (typeof key === 'string' && validDate(key)) dates.add(key);
+    } finally {
+      db.close();
+    }
+  } catch {}
+  const prefix = backupKey('');
+  for (const name of ['sessionStorage', 'localStorage']) {
+    try {
+      const storage = globalThis[name];
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (key?.startsWith(prefix) && validDate(key.slice(prefix.length))) dates.add(key.slice(prefix.length));
+      }
+    } catch {}
+  }
+  return [...dates].sort();
+}
+
+export async function readLocalHistoryDay(date) {
+  const backup = readBackup(date);
+  return accessDatabase(date, null, backup).catch(() => backup);
+}

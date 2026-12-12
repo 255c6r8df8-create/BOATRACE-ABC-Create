@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://boatrace-abc-create.255c6r8df8.workers.dev; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://boatrace-abc-create.255c6r8df8.workers.dev; frame-src https://boatrace-abc-create.255c6r8df8.workers.dev; base-uri 'none'; form-action 'none'">
   <title>ABC管理｜ボート研究</title>
   <style>
     *{box-sizing:border-box}body{margin:0;background:#0e1118;color:#f5f6fa;font:16px/1.6 -apple-system,BlinkMacSystemFont,sans-serif}
@@ -18,7 +18,7 @@
   </style>
   <script src="keep-host.js?v=20261129-sync" defer></script>
   <script src="management-daily.js?v=20261129" defer></script>
-  <script type="module" src="abc-management-ui.mjs?v=20261129-hit-return"></script>
+  <script type="module" src="abc-management-ui.mjs?v=history-read-1"></script>
 </head>
 <body>
   <header>
@@ -31,6 +31,9 @@
   </header>
   <main>
     <p id="status" role="status">2026年11月27日以降の記録を読み込んでいます…</p>
+    <p id="history-note" hidden></p>
+    <button id="history-retry" type="button" hidden>旧記録を別画面で確認</button>
+    <p id="production-history" hidden><a id="production-history-link">公開アプリの累計を開く</a></p>
     <div id="date-filter">
       <label for="day">表示する日付</label>
       <select id="day" disabled></select>

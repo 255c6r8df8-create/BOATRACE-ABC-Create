@@ -9,6 +9,13 @@ const storage = window.abcDailySyncStorage;
 const { calculate } = globalThis.ABCDaily;
 const days = new Map();
 const remoteVersions = new Map();
+const legacyDays = new Map();
+const appOrigin = 'https://boatrace-abc-app.pages.dev';
+const workerOrigin = new URL(syncEndpoint).origin;
+let legacyChanged = false;
+let lookingForLegacy = false;
+let recoveryFrame;
+let recoveryPopup;
 let selectedDate;
 let running = false;
 let showAdditional = false;
@@ -81,11 +88,17 @@ async function readSync(key, path, params) {
 
 async function loadLocal(date, remoteDay) {
   const day = await storage.read(date);
-  const merged = remoteDay ? mergeDailyRecords(day, remoteDay) : day;
+  const preferred = remoteDay ? mergeDailyRecords(day, remoteDay) : day;
+  const legacyDay = legacyDays.get(date);
+  const merged = legacyDay ? {
+    entries: { ...legacyDay.entries, ...preferred?.entries },
+    results: { ...legacyDay.results, ...preferred?.results },
+  } : preferred;
   const previous = days.get(date);
-  if (!remoteDay && (day?.savedAt ?? null) === (previous?.localVersion ?? null)) return false;
+  if (!remoteDay && (day?.savedAt ?? null) === (previous?.localVersion ?? null) &&
+    legacyDay === previous?.legacyDay) return false;
   const records = recordsForDay(date, merged);
-  if (records.length) days.set(date, { localVersion: day?.savedAt ?? null, records });
+  if (records.length) days.set(date, { localVersion: day?.savedAt ?? null, legacyDay, records });
   else days.delete(date);
   return Boolean(previous || records.length);
 }
@@ -114,8 +127,9 @@ async function loadCloud(key) {
 async function refresh() {
   if (running || document.hidden) return;
   running = true;
+  legacyChanged = false;
   try {
-    const keys = (await storage.dates()).filter(date => date >= firstDate);
+    const keys = [...new Set([...await storage.dates(), ...legacyDays.keys()])].filter(date => date >= firstDate);
     const updated = await Promise.all(keys.map(date => loadLocal(date)));
     const activeTable = analysisMode ? 'cumulative-table' : showAdditional ? 'additional-table' : 'daily-table';
     if (updated.some(Boolean) || !get(activeTable).hasChildNodes()) render();
@@ -129,7 +143,79 @@ async function refresh() {
     setStatus(error.message + (days.size ? ' 読み込み済みの記録を表示しています。' : ''), true);
   } finally {
     running = false;
+    if (legacyChanged) void refresh();
   }
+}
+
+function startHistoryRecovery() {
+  if (location.origin !== appOrigin) {
+    const link = get('production-history-link');
+    link.href = appOrigin + '/management.html' + (analysisMode ? '?view=analysis' : '');
+    get('production-history').hidden = false;
+    const notice = get('history-note');
+    notice.textContent = 'このURLでは、公開アプリとは別の端末内記録を表示しています。';
+    notice.hidden = false;
+    return;
+  }
+  const notice = get('history-note');
+  const retry = get('history-retry');
+  const url = new URL('/creator/abc-local-history.html', workerOrigin);
+  url.searchParams.set('since', firstDate);
+
+  let timer;
+  function startRecovery() {
+    lookingForLegacy = true;
+    notice.textContent = 'この端末の以前の保存領域を確認しています…';
+    notice.hidden = false;
+    retry.hidden = true;
+    timer = setTimeout(finishRecovery, 8_000);
+  }
+  function finishRecovery() {
+    if (!lookingForLegacy) return;
+    lookingForLegacy = false;
+    clearTimeout(timer);
+    recoveryFrame?.remove();
+    recoveryFrame = undefined;
+    recoveryPopup = undefined;
+    notice.textContent = legacyDays.size
+      ? 'この端末の以前の保存領域からも記録を読み込みました。'
+      : 'この画面で読み込める旧記録は見つかりませんでした。';
+    retry.hidden = Boolean(legacyDays.size);
+    void refresh();
+  }
+  window.addEventListener('message', event => {
+    if (!lookingForLegacy || event.origin !== workerOrigin ||
+      (event.source !== recoveryFrame?.contentWindow && event.source !== recoveryPopup) ||
+      event.data?.type !== 'ABC_LOCAL_HISTORY_V1') return;
+    if (event.data.ready && event.source === recoveryPopup) {
+      recoveryPopup.postMessage({ type: 'ABC_LOCAL_HISTORY_V1', action: 'read' }, workerOrigin);
+      return;
+    }
+    if (event.data.done) { finishRecovery(); return; }
+    const { date, day } = event.data;
+    if (typeof date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(date) ||
+      date < firstDate || !day?.entries || !day?.results) return;
+    legacyDays.set(date, day);
+    legacyChanged = true;
+  });
+  retry.addEventListener('click', () => {
+    recoveryPopup = window.open(url.href, 'abc-local-history');
+    if (!recoveryPopup) {
+      notice.textContent = '別画面を開けませんでした。ポップアップを許可して、もう一度お試しください。';
+      return;
+    }
+    startRecovery();
+  });
+
+  const frame = document.createElement('iframe');
+  frame.title = '端末内の旧記録を確認';
+  frame.hidden = true;
+  frame.referrerPolicy = 'origin';
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  recoveryFrame = frame;
+  frame.src = url;
+  startRecovery();
+  document.body.append(frame);
 }
 
 function setView(additional) {
@@ -159,4 +245,5 @@ window.addEventListener('online', () => void refresh());
 window.addEventListener('pageshow', () => void refresh());
 document.addEventListener('visibilitychange', () => void refresh());
 window.setInterval(() => void refresh(), 10_000);
+startHistoryRecovery();
 void refresh();

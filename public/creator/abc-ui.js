@@ -1,6 +1,6 @@
-import { classificationVersion, classify, raceColor } from './abc-rules.js?v=lane-one-grade';
+import { classificationVersion, classify, eligibleLaneOne, raceColor } from './abc-rules.js?v=grade-review-2';
 import { accessDay } from './abc-storage.js?v=20261128-results';
-import { mountRaceCards } from './abc-racecards.js?v=yod-layout-2';
+import { mountRaceCards } from './abc-racecards.js?v=race-picker-3';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
@@ -58,7 +58,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
         <button id="abc-reconcile">${extractMode ? '結果を照合' : '結果照会'}</button>
       </div>
     </div>
-    ${extractMode ? '<p>1号艇の級別は、A・BがA1・A2、CがB1・B2です。</p><p id="abc-grade-pending" hidden>旧条件で抽出した締切前のレースは「ABCを抽出」で再確認できます。</p>' : ''}
+    ${extractMode ? '<p>1号艇の級別は、A・BがA1・A2、CがB1・B2です。</p><p id="abc-grade-pending" hidden>旧条件で抽出した当日のレースは「ABCを抽出」で級別を再確認できます。</p>' : ''}
     ${extractMode ? '<details><summary>開催場を指定（未選択は全開催場）</summary><div id="abc-venues" class="abc-venues"></div></details>' : ''}
     <p id="abc-status" role="status" aria-live="polite"></p>
     <details id="abc-issues" hidden><summary>取得できなかったレース</summary><ul></ul></details>
@@ -76,7 +76,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       ${bannerURL ? '<div id="yod-schedule-banner" hidden><img class="yod-banner-fill" alt="" aria-hidden="true"><img class="yod-banner-art" alt="ターンで競り合うボートレースの5艇"></div>' : ''}
     </section>
     <div id="abc-card-content" hidden>
-      ${yodLayout ? '<label class="yod-race-selection">レース<select id="abc-card-race"></select></label>' : ''}
+      ${yodLayout ? '<div id="abc-card-races" class="yod-race-picker" role="group" aria-label="表示するレース"></div>' : ''}
       <button id="abc-next-race" type="button" hidden></button>
       <p id="abc-card-status" role="status"></p>
       <button id="abc-card-retry" type="button" hidden>出走表を再取得</button>
@@ -164,6 +164,15 @@ let refreshAfterAction = false;
 let readId = 0;
 let loading = false;
 const checkedDates = new Set();
+const gradeReviewKey = 'BOATRACE_ABC_GRADE_REVIEW_V1';
+const gradeReviews = new Map();
+try {
+  for (const [key, allowed] of JSON.parse(localStorage.getItem(gradeReviewKey) ?? '[]')) {
+    if (typeof key === 'string' && key.slice(0, 10) >= today() && typeof allowed === 'boolean') {
+      gradeReviews.set(key, allowed);
+    }
+  }
+} catch {}
 
 const raceCards = extractMode ? null : mountRaceCards({
   venueButton: $('abc-card-venue'),
@@ -176,7 +185,7 @@ const raceCards = extractMode ? null : mountRaceCards({
   retry: $('abc-card-retry'),
   list: $('abc-card-list'),
   nextRace: $('abc-next-race'),
-  raceSelect: $('abc-card-race'),
+  raceChooser: $('abc-card-races'),
   api,
   venueName,
   table,
@@ -276,15 +285,22 @@ function closedRace(row, date, now) {
     (row.deadline && Date.parse(date + 'T' + row.deadline + ':00+09:00') <= now);
 }
 
+function reviewKey(row, date) {
+  return date + '|' + raceKey(row.venue, row.race) + '|' + row.retrievedAt;
+}
+
+function needsGradeReview(row, date) {
+  return row.selection && row.classificationVersion !== classificationVersion &&
+    !gradeReviews.has(reviewKey(row, date));
+}
+
 function eligibleDay() {
   const date = dateInput.value;
   if (date < today()) return day;
-  const now = Date.now();
   const entries = Object.fromEntries(Object.entries(day.entries).map(([key, row]) => [
     key,
-    row.selection && row.classificationVersion !== classificationVersion && !closedRace(row, date, now)
-      ? { ...row, selection: null }
-      : row,
+    row.selection && row.classificationVersion !== classificationVersion &&
+      gradeReviews.get(reviewKey(row, date)) !== true ? { ...row, selection: null } : row,
   ]));
   return { ...day, entries };
 }
@@ -292,8 +308,8 @@ function eligibleDay() {
 function render() {
   const selectedDay = eligibleDay();
   const gradeNotice = $('abc-grade-pending');
-  if (gradeNotice) gradeNotice.hidden = !Object.keys(day.entries)
-    .some(key => day.entries[key].selection && !selectedDay.entries[key].selection);
+  if (gradeNotice) gradeNotice.hidden = dateInput.value < today() ||
+    !Object.values(day.entries).some(row => needsGradeReview(row, dateInput.value));
   const races = Object.values(selectedDay.entries).filter(row => row.selection)
     .sort((a, b) => (a.deadline || '99:99').localeCompare(b.deadline || '99:99') ||
       a.venue.localeCompare(b.venue) || a.race - b.race);
@@ -747,7 +763,7 @@ async function extract(date) {
       if (status.cancelledFrom && race >= status.cancelledFrom) continue;
       const entry = day.entries[key];
       const officialTime = Date.parse(entry?.sourceRetrievedAt ?? entry?.retrievedAt);
-      if (entry && (historical || closedRace(entry, date, now) ||
+      if (entry && (historical || (closedRace(entry, date, now) && !needsGradeReview(entry, date)) ||
           (entry.classificationVersion === classificationVersion && officialTime > now - 60_000))) {
         reused++;
         continue;
@@ -778,7 +794,14 @@ async function extract(date) {
         const key = raceKey(venue, race);
         const previous = day.entries[key];
         const upgrading = previous && previous.classificationVersion !== classificationVersion;
-        if (upgrading && closedRace(entry, date, Date.now())) continue;
+        if (previous && (historical || closedRace(previous, date, Date.now()) || closedRace(entry, date, Date.now()))) {
+          if (!historical && needsGradeReview(previous, date)) {
+            const laneOne = entry.boats?.find(boat => boat.lane === 1);
+            gradeReviews.set(reviewKey(previous, date), eligibleLaneOne(previous.selection.group, laneOne?.grade));
+            try { localStorage.setItem(gradeReviewKey, JSON.stringify([...gradeReviews].slice(-600))); } catch {}
+          }
+          continue;
+        }
         const officialTime = Date.parse(entry.retrievedAt);
         const previousOfficialTime = Date.parse(previous?.sourceRetrievedAt ?? previous?.retrievedAt);
         if (upgrading && officialTime < previousOfficialTime) {

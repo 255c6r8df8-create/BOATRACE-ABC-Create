@@ -3,6 +3,13 @@ const holeForms = ['12-124-124', '12-125-125', '13-134-134', '13-135-135'];
 
 export const classificationVersion = 1;
 
+export function eligibleLaneOne(group, grade) {
+  const aGrade = grade === 'A1' || grade === 'A2';
+  const bGrade = grade === 'B1' || grade === 'B2';
+  if (!aGrade && !bGrade) throw Error('1号艇の級別を確認できません。');
+  return group === 'C' ? bGrade : aGrade;
+}
+
 export function raceColor(race) {
   return race <= 6 ? '🔵' : '🟢';
 }
@@ -23,11 +30,7 @@ export function classify(boats) {
   if (!patterns.has(pattern)) return null;
 
   const group = lanes[0] === 1 ? (pattern === '1234' ? 'A' : 'B') : 'C';
-  const grade = boats.find(boat => boat.lane === 1).grade;
-  const aGrade = grade === 'A1' || grade === 'A2';
-  const bGrade = grade === 'B1' || grade === 'B2';
-  if (!aGrade && !bGrade) throw Error('1号艇の級別を確認できません。');
-  if (group === 'C' ? !bGrade : !aGrade) return null;
+  if (!eligibleLaneOne(group, boats.find(boat => boat.lane === 1).grade)) return null;
   let forms;
   if (group === 'A') forms = ['1-234-234'];
   else if (group === 'B') forms = ['1-' + lanes.slice(1, 4).join('') + '-' + lanes.slice(1, 5).join('')];

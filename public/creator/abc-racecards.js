@@ -91,7 +91,7 @@ function element(tag, className, text) {
   return node;
 }
 
-export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus, venueRetry, raceContent, status, retry, list, nextRace, raceSelect, api, venueName, table }) {
+export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus, venueRetry, raceContent, status, retry, list, nextRace, raceChooser, api, venueName, table }) {
   let date = '';
   let schedule;
   let selectedVenue;
@@ -134,15 +134,24 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     nextRace.dataset.race = next.race;
   }
 
+  let shownRace = '1';
   function showRace(race) {
-    if (!raceSelect) return;
-    raceSelect.value = String(race);
-    for (const card of cards.values()) card.node.hidden = String(card.race) !== raceSelect.value;
+    if (!raceChooser) return;
+    shownRace = String(race);
+    for (const button of raceChooser.children) {
+      button.setAttribute('aria-pressed', String(button.dataset.race === shownRace));
+    }
+    for (const card of cards.values()) card.node.hidden = shownRace !== 'all' && String(card.race) !== shownRace;
   }
 
-  if (raceSelect) {
-    raceSelect.replaceChildren(...raceNumbers.map(race => new Option(race + 'R', String(race))));
-    raceSelect.addEventListener('change', () => showRace(raceSelect.value));
+  if (raceChooser) {
+    for (const race of ['all', ...raceNumbers]) {
+      const button = element('button', '', race === 'all' ? '全12R' : race + 'R');
+      button.type = 'button';
+      button.dataset.race = String(race);
+      button.addEventListener('click', () => showRace(race));
+      raceChooser.append(button);
+    }
   }
 
   nextRace.addEventListener('click', () => {
@@ -241,7 +250,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     const deadline = element('span', 'abc-entry-deadline');
     heading.append(element('h2', 'abc-entry-number', race + 'R'), deadline, badge, decision);
     card.append(heading);
-    const officialResult = raceSelect ? element('section', 'yod-official-result') : null;
+    const officialResult = raceChooser ? element('section', 'yod-official-result') : null;
     if (officialResult) card.append(officialResult, element('h3', 'yod-roster-title', '出走表'));
 
     const info = element('div', 'abc-entry-info');
@@ -379,7 +388,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     }
     cards.clear();
     list.replaceChildren(...raceNumbers.map(race => raceCard(view, race)));
-    if (raceSelect) showRace(previousView === view ? raceSelect.value : upcoming(view)[0]?.race ?? 1);
+    if (raceChooser) showRace(previousView === view ? shownRace : upcoming(view)[0]?.race ?? 1);
     setMessage(view.wanted.some(race => !view.entries.has(race)) ? '出走表を取得中…' : '');
     updateSelections(snapshotDate, snapshot);
   }
@@ -479,8 +488,8 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
   }
 
   function venueTile(venue) {
-    const tile = element('button', 'abc-venue-tile', raceSelect ? undefined : venueName(venue));
-    if (raceSelect) tile.append(element('span', 'yod-venue-name', venueName(venue)));
+    const tile = element('button', 'abc-venue-tile', raceChooser ? undefined : venueName(venue));
+    if (raceChooser) tile.append(element('span', 'yod-venue-name', venueName(venue)));
     tile.type = 'button';
     tile.dataset.venue = venue;
     tile.setAttribute('aria-pressed', String(venue === selectedVenue));
@@ -504,10 +513,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
         icon.title = label;
         badges.append(icon);
       }
-      const meta = raceSelect ? element('span', 'yod-venue-meta') : tile;
+      const meta = raceChooser ? element('span', 'yod-venue-meta') : tile;
       if (badges.childElementCount) meta.append(badges);
       if (meeting?.meetingDay) meta.append(element('span', 'abc-venue-day', meeting.meetingDay));
-      if (raceSelect && meta.childElementCount) tile.append(meta);
+      if (raceChooser && meta.childElementCount) tile.append(meta);
       if (cancellation) {
         tile.append(element('span', 'abc-venue-note', cancellation === 1 ? '開催中止' : cancellation + 'R以降中止'));
       }
