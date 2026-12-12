@@ -340,7 +340,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     } catch {}
   }
 
-  async function refreshEntries(view, times) {
+  async function refreshEntries(view) {
     const unsettled = view.wanted.filter(race => {
       const entry = view.entries.get(race);
       const deadline = deadlineFor(view, race);
@@ -349,12 +349,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
         Date.now() - (Date.parse(entry.retrievedAt) || 0) > 5 * 60_000);
     });
     if (!unsettled.length) return;
-    if (!Object.keys(view.deadlines).length) {
-      await Promise.race([times, new Promise(resolve => window.setTimeout(resolve, 900))]);
-    }
     const remaining = new Set(unsettled);
     while (activeView === view && remaining.size) {
-      const priorities = [...upcoming(view).map(item => item.race), ...view.wanted];
+      const selected = raceChooser && shownRace !== 'all' ? [Number(shownRace)] : [];
+      const priorities = [...selected, ...upcoming(view).map(item => item.race), ...view.wanted];
       const batch = [...new Set(priorities)].filter(race => remaining.has(race)).slice(0, 4);
       for (const race of batch) remaining.delete(race);
       try {
@@ -395,27 +393,28 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     }
     const previousView = activeView;
     activeView = view;
-    if (!view.loading) {
-      view.loading = true;
-      view.failed.clear();
-      view.timesRequest ??= refreshTimes(view).finally(() => { view.timesRequest = undefined; });
-      const times = view.timesRequest;
-      const shared = readSharedEntries(view);
-      const firstUpdate = Promise.race([shared, new Promise(resolve => window.setTimeout(resolve, 800))]);
-      void firstUpdate.then(() => refreshEntries(view, times)).finally(() => {
-        view.loading = false;
-        if (activeView !== view) return;
-        const missing = view.wanted.filter(race => !view.entries.has(race));
-        updateCards(view, missing);
-        setMessage(missing.length ? missing.length + 'Rの出走表を取得できませんでした。' : '',
-          missing.length ? loadVenue : undefined);
-      });
-    }
+    if (!view.loading) view.failed.clear();
     cards.clear();
     list.replaceChildren(...raceNumbers.map(race => raceCard(view, race)));
     if (raceChooser) showRace(previousView === view ? shownRace : upcoming(view)[0]?.race ?? 1);
     setMessage(view.wanted.some(race => !view.entries.has(race)) ? '出走表を取得中…' : '');
     updateSelections(snapshotDate, snapshot);
+    if (view.loading) return;
+
+    view.loading = true;
+    view.timesRequest ??= refreshTimes(view).finally(() => { view.timesRequest = undefined; });
+    void refreshEntries(view).then(async () => {
+      if (activeView === view && view.wanted.some(race => !view.entries.has(race))) {
+        await readSharedEntries(view);
+      }
+    }).finally(() => {
+      view.loading = false;
+      if (activeView !== view) return;
+      const missing = view.wanted.filter(race => !view.entries.has(race));
+      updateCards(view, missing);
+      setMessage(missing.length ? missing.length + 'Rの出走表を取得できませんでした。' : '',
+        missing.length ? loadVenue : undefined);
+    });
   }
 
   function showSchedule(response) {
