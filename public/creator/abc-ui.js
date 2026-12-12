@@ -356,6 +356,18 @@ function render() {
   $('abc-daily-totals').replaceChildren(dailyTotals());
 }
 
+let schedulePrefetch;
+
+function prefetchExtractionSchedule(date) {
+  if (!extractMode || !datePattern.test(date) || schedulePrefetch?.date === date) return;
+  const promise = api('schedule', { date });
+  schedulePrefetch = { date, promise, requestedAt: Date.now() };
+  // Extraction can retry if the speculative request failed before the click.
+  void promise.catch(() => {
+    if (schedulePrefetch?.promise === promise) schedulePrefetch = undefined;
+  });
+}
+
 async function loadDate(fromAction = false) {
   const date = dateInput.value;
   const token = ++readId;
@@ -366,6 +378,7 @@ async function loadDate(fromAction = false) {
   if (yodTheme) url.searchParams.set('layout', 'yod');
   $('abc-other-view').href = url;
   if (!fromAction) {
+    prefetchExtractionSchedule(date);
     loading = true;
     day = emptyDay();
     setIssues([]);
@@ -684,7 +697,10 @@ async function extract(date) {
   const selectedVenues = new Set([...document.querySelectorAll('#abc-venues input:checked')].map(input => input.value));
   const selectedRace = Number($('abc-race').value);
   note('公式開催情報を取得中');
-  const schedule = await api('schedule', { date });
+  const prefetched = schedulePrefetch;
+  schedulePrefetch = undefined;
+  const current = prefetched?.date === date && Date.now() - prefetched.requestedAt < 15_000;
+  const schedule = current ? await prefetched.promise : await api('schedule', { date });
   if (schedule.date !== date || !Array.isArray(schedule.statuses) || !Array.isArray(schedule.venues) ||
       !schedule.venues.length || schedule.venues.some(venue => !venueName(venue))) throw Error('公式開催情報を確認できません。');
 
@@ -894,4 +910,4 @@ if (restoreHistoryButton && window.parent !== window) {
   bindPastHistory(restoreHistoryButton, $('abc-restore-status'), firstDate, today);
 }
 void loadDate();
-void restoreMissingLocalDays(firstDate, dateInput.value);
+if (!extractMode) void restoreMissingLocalDays(firstDate, dateInput.value);

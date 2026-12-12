@@ -25,16 +25,18 @@ function fresh(entry: CachedEntry, abc: boolean) {
 }
 
 async function fetchEntry(date:ReturnType<typeof parseDate>,venue:string,race:number,abc:boolean,origin:string,motor:boolean,
- shared: CachedEntry | undefined, fetchedEntries: CachedEntry[]): Promise<RosterResult> {
+ shared: Promise<CachedEntry[]>, fetchedEntries: CachedEntry[]): Promise<RosterResult> {
  const source=`https://www.boatrace.jp/owpc/pc/race/racelist?rno=${race}&jcd=${venue}&hd=${date.stamp}`;
  const identity={date:date.iso,venue,race,source};
  const cache=(globalThis.caches as (CacheStorage&{default?:Cache})|undefined)?.default;
  const key=new URL('/api/sns-entry',origin);
  key.search=new URLSearchParams({date:date.iso,venue,race:String(race),cache:'roster-v1'}).toString();
  try{
-  const saved=await cache?.match(key.href)
-   .then(response=>response?.json() as Promise<CachedEntry>|undefined).catch(()=>undefined);
-  const reusable = [saved, shared].filter((entry): entry is CachedEntry =>
+  const [saved, sharedEntries] = await Promise.all([
+   cache?.match(key.href).then(response=>response?.json() as Promise<CachedEntry>|undefined).catch(()=>undefined),
+   shared,
+  ]);
+  const reusable = [saved, sharedEntries.find(entry => entry.race === race)].filter((entry): entry is CachedEntry =>
    Boolean(entry && entry.date===date.iso && entry.venue===venue && entry.race===race &&
     entry.source===source && Array.isArray(entry.boats) && (!motor || entry.boats.every(boat => Object.hasOwn(boat, 'motorTwo'))) && fresh(entry,abc)));
   const newest = reusable.sort((a,b)=>b.retrievedAt.localeCompare(a.retrievedAt))[0];
@@ -76,10 +78,10 @@ export async function rosterResponse(request:Request, shared?: RosterStore, back
  }catch(error){
   return Response.json({error:errorMessage(error,'選択項目が不正です。')},{status:400,headers});
  }
- const officialSaved = await shared?.read(date.iso,venue).catch(()=>[]) ?? [];
+ const officialSaved = shared?.read(date.iso,venue).catch(()=>[]) ?? Promise.resolve([]);
  if(cached){
   if(!batch) return Response.json({error:'一括表示の形式が不正です。'},{status:400,headers});
-  const entries = officialSaved.filter(entry => entry.date===date.iso && entry.venue===venue && races.includes(entry.race));
+  const entries = (await officialSaved).filter(entry => entry.date===date.iso && entry.venue===venue && races.includes(entry.race));
   return Response.json({date:date.iso,venue,entries},{headers});
  }
  const fetched: CachedEntry[] = [];
@@ -89,7 +91,7 @@ export async function rosterResponse(request:Request, shared?: RosterStore, back
   while(next<races.length){
    const index=next++;
    const race=races[index];
-   entries[index]=await fetchEntry(date,venue,race,abc,origin,motor,officialSaved.find(entry=>entry.race===race),fetched);
+   entries[index]=await fetchEntry(date,venue,race,abc,origin,motor,officialSaved,fetched);
   }
  }
  await Promise.all(Array.from({length:Math.min(4,races.length)},load));
