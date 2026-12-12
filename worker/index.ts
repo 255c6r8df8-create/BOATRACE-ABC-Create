@@ -1,6 +1,7 @@
 import handler from "vinext/server/fetch-handler";
 import { syncRequest } from "./abc-sync";
 import { rosterResponse } from "../app/api/sns-entry/route";
+import { scheduleResponse } from "../app/api/schedule/route";
 export { AbcSync } from "./abc-sync";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
@@ -9,6 +10,9 @@ const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     const path = new URL(request.url).pathname;
     if (path.startsWith("/api/abc-sync/")) return syncRequest(request, env);
+    if (path === "/api/schedule" && request.method === "GET") {
+      return scheduleResponse(request, task => ctx.waitUntil(task));
+    }
     if (path === "/api/sns-entry" && request.method === "GET" && env.ABC_SYNC) {
       const namespace = env.ABC_SYNC;
       const roster = (venue: string) => namespace.get(namespace.idFromName("public-roster:" + venue));

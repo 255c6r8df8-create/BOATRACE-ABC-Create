@@ -1,7 +1,7 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
-import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=venue-schedule';
+import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=venue-first';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
@@ -745,7 +745,7 @@ async function extract(date) {
     done += wanted.length;
     note('公式出走表を取得中 ' + done + ' / ' + total + 'R');
   });
-  const warning = await save(date, { entries: changes });
+  const warning = Object.keys(changes).length ? await save(date, { entries: changes }) : '';
   const selected = Object.values(day.entries).filter(row => row.selection);
   const cancelled = selected.filter(row => day.results[raceKey(row.venue, row.race)]?.status === 'cancelled').length;
   note('ABC抽出 ' + (selected.length - cancelled) + 'R' + (cancelled ? ' ／ 中止 ' + cancelled + 'R' : '') +

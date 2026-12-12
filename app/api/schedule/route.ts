@@ -11,6 +11,10 @@ function cacheHeaders(retrievedAt: string) {
 }
 
 export async function GET(request: Request) {
+  return scheduleResponse(request);
+}
+
+export async function scheduleResponse(request: Request, background?: (task: Promise<void>) => void) {
   try {
     const params = new URL(request.url).searchParams;
     const { iso, stamp } = parseDate(params.get("date"));
@@ -33,8 +37,13 @@ export async function GET(request: Request) {
     const venues = venuesFromDaily(html, stamp);
     if (!venues.length) return Response.json({ error: "公式開催一覧から開催場を確認できません。開催がない日や公開前の可能性があります。", source: url }, { status: 422 });
     const result = { date: iso, venues, statuses: statusesFromDaily(html, stamp, venues), source: url, retrievedAt: new Date().toISOString() };
-    await cache?.put(key.href, Response.json(result, { headers: { "Cache-Control": `public, max-age=${scheduleCacheSeconds}` } })).catch(() => {});
-    return Response.json(result, { headers: cacheHeaders(result.retrievedAt) });
+    const response = Response.json(result, { headers: cacheHeaders(result.retrievedAt) });
+    if (cache) {
+      const saving = cache.put(key.href, response.clone()).catch(() => {});
+      if (background) background(saving);
+      else await saving;
+    }
+    return response;
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "開催一覧を取得できません。" }, { status: 502 });
   }
