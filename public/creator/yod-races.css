@@ -1,0 +1,140 @@
+body.yod-races {
+  color-scheme: light;
+  padding: 0;
+  --ink: #172b42;
+  --header: #eaf3ff;
+  --rule: #c5d8eb;
+  --bg: #f2f7fc;
+  --surface: #fff;
+  --line: #c5d8eb;
+  --text: #172b42;
+  --muted: #536981;
+  --subtle: #536981;
+  --accent: #165ea7;
+  color: #172b42;
+  background: #f2f7fc;
+}
+
+.yod-races #abc-app { padding: 6px; width: 100%; }
+.yod-races a { color: #165ea7; }
+.yod-races th { color: #17416d; background: #eaf3ff; }
+.yod-races :is(th,td) { border-color: #c5d8eb; }
+.yod-races .abc-controls input { color-scheme: light; }
+.yod-races :is(button,input,select):focus-visible { outline-color: #176cc0; }
+.yod-races .abc-entry-roster { min-width: 0; }
+#abc-date-shortcuts button, .yod-races .abc-controls button, .yod-races .abc-view-switch button { margin: 0; }
+.yod-races #abc-app > header { display: none; }
+.yod-races .abc-race-controls {
+  background: #fff;
+  border: 1px solid #c5d8eb;
+  border-radius: 7px;
+  margin: 0 0 5px;
+  padding: 5px;
+}
+
+#abc-date-shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+#abc-date-shortcuts button {
+  color: #17416d;
+  min-height: 36px;
+  font-weight: 800;
+  padding: 4px;
+  border: 1px solid #a3c1df;
+  border-radius: 5px 0 0 5px;
+  background: linear-gradient(#fff,#e2effc);
+}
+#abc-date-shortcuts button + button { border-left: 0; border-radius: 0 5px 5px 0; }
+#abc-date-shortcuts button[aria-pressed="true"] { color: #fff; background: linear-gradient(#2e77b8,#20578d); }
+
+.yod-races .abc-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+.yod-races .abc-controls > label, .yod-races .abc-actions { margin: 0; }
+.yod-races .abc-controls :is(button,input), .yod-races .yod-race-selection select {
+  min-height: 33px;
+  padding: 3px 6px;
+  font-size: .82rem;
+}
+.yod-races #abc-card-venue { color: #fff; background: linear-gradient(#3b80bc,#225c90); }
+.yod-races #abc-status:empty, .yod-races #abc-card-status:empty { display: none; }
+.yod-races .abc-view-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0 0 5px;
+  gap: 4px;
+}
+.yod-races .abc-view-switch button {
+  min-height: 36px;
+  padding: 4px;
+  background: linear-gradient(#fff,#e9f4ff);
+  border: 1px solid #b2cce5;
+  color: #17416d;
+  border-radius: 6px;
+}
+.yod-races .abc-view-switch button[aria-pressed="true"] { background: linear-gradient(#3c81bd,#235d94); color: #fff; }
+.yod-races #abc-venue-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.yod-races #abc-venue-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+.yod-races #abc-venue-grid .abc-venue-tile {
+  min-height: 56px;
+  padding: 4px 2px;
+  gap: 2px;
+  background: linear-gradient(#fff,#edf6ff);
+  color: #17416d;
+  border: 1px solid #9cbfe0;
+  border-radius: 7px;
+  font-size: .9rem;
+}
+.yod-races #abc-venue-grid .abc-venue-tile:disabled {
+  background: linear-gradient(#fff,#eaf2fa);
+  border-color: #c5d8eb;
+  color: #536981;
+}
+.yod-races #abc-venue-grid .abc-venue-tile[aria-pressed="true"] { border-color: #165ea7; }
+.yod-races .abc-venue-day, .yod-races .abc-venue-note { font-size: .68rem; line-height: 1.2; }
+
+.yod-race-selection {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0 5px 5px 0;
+  color: #17416d;
+  font-weight: 750;
+}
+.yod-races #abc-next-race { margin: 0 0 5px; }
+.yod-races .abc-entry-card {
+  margin: 0;
+  padding: 8px;
+  background: linear-gradient(#fff,#edf6ff);
+  border: 1px solid #a0c4e4;
+}
+.yod-races .abc-entry-heading { margin-bottom: 6px; }
+.yod-races .abc-entry-number { color: #fff; font-style: italic; }
+.yod-races .abc-entry-deadline { background: #e6f2ff; color: #17416d; }
+.yod-races .yod-official-result {
+  margin: 4px 0 9px;
+  padding: 7px;
+  background: #fff;
+  border: 1px solid #bdd7ee;
+  border-radius: 6px;
+}
+.yod-races :is(.yod-official-result h3,.yod-roster-title) { font-size: 1rem; margin: 0 0 5px; color: #17416d; }
+.yod-official-outcome { display: flex; align-items: stretch; gap: 6px; }
+.yod-order { flex: 1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+.yod-place,.yod-payout { display: grid; place-items: center; padding: 4px; border-radius: 4px; background: #eaf3ff; color: #17416d; font-size: .72rem; }
+.yod-place .abc-lane { display: grid; place-items: center; min-width: 24px; min-height: 24px; border-radius: 3px; }
+.yod-payout strong { font-size: 1rem; white-space: nowrap; }
+.yod-races .abc-entry-roster :is(th,td) { padding: 4px; }
+
+.yod-races .abc-controls .yod-date-picker { margin: 0; font-size: .78rem; }
+.yod-races .yod-date-picker summary { color: #17416d; padding: 4px 2px; font-weight: 750; }
+.yod-races .yod-date-picker label { margin: 0; }
+.yod-races #abc-app:has(#abc-venue-panel:not([hidden])) .abc-card-venue-control { display: none; }
+.yod-races .yod-place .abc-lane-1 { background: #fff; color: #172b42; border: 1px solid #a7b6c5; }
+.yod-races .yod-place .abc-lane-2 { background: #20262f; color: #fff; }
+.yod-races .yod-place .abc-lane-3 { background: #a82639; color: #fff; }
+.yod-races .yod-place .abc-lane-4 { background: #1555a7; color: #fff; }
+.yod-races .yod-place .abc-lane-5 { background: #f3ce44; color: #231b0c; }
+.yod-races .yod-place .abc-lane-6 { background: #147354; color: #fff; }

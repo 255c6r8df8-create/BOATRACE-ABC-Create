@@ -37,13 +37,35 @@
 .abc-sync-dialog form{margin:14px 0}.abc-sync-dialog input{width:100%;margin:5px 0 7px;padding:8px;font:inherit}
 .abc-sync-dialog button{font:inherit;min-height:42px;padding:7px 11px;border-radius:8px;border:1px solid #40686a;background:#213e42;color:#fff;cursor:pointer}
 .abc-sync-dialog output{display:block;font-size:22px;font-weight:700;letter-spacing:.08em}
+.app{min-height:100dvh}
+#main-menu,.yod-brand{display:none}
+body.yod-results .yod-brand{display:grid;line-height:1.15;color:#17416d;text-shadow:0 1px 3px #fff;margin-right:auto}
+body.yod-results .yod-brand span{font:bold italic 20px/1.05 Georgia,serif}
+body.yod-results .yod-brand strong{font-size:20px}
+body.yod-results .brand>div,body.yod-results .sample-label{display:none}
+body.yod-results .bottom-nav::before{content:'';grid-column:1/-1;height:14px;background:url('./race-banner.webp') center 83% / cover}
+body.yod-results #main-menu{order:5}
+body.yod-results [data-item="1"]{order:2}
+body.yod-results [data-item="2"]{order:1}
+body.yod-results [data-item="3"]{order:4}
+body.yod-results [data-item="4"]{order:3}
+body.yod-results .screen-toolbar,body.yod-results .window-heading{display:none}
+body.yod-results .screen-view{height:auto;min-height:0;flex:1}
+body.yod-results .site-window{margin:0;border:0;border-radius:0;box-shadow:none;min-height:0}
+body.yod-results .site-frame{min-height:0}
+body.yod-results .bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr));position:static}
+body.yod-results #main-menu{display:flex}
+body.yod-results .nav-item:is([data-item="5"],[data-item="6"],[data-item="7"]){display:none}
+body.yod-results .nav-item span{min-height:28px}
+body.yod-results .app{height:100dvh}
+@media(min-width:600px){body.yod-results{padding:0}.yod-results .app{min-height:0}}
 </style>
 </head>
 <body>
 <div class="app">
  <header class="app-header">
   <div class="brand"><img class="brand-icon" src="boat-lab-icon-192.png" alt="" width="44" height="44"><div><div class="brand-word">ボート研究</div><span class="brand-sub">ALL IN ONE</span></div></div>
-  <span class="sample-label">ABC APP</span>
+  <span class="sample-label">ABC APP</span><div class="yod-brand" aria-label="YODデータ本舗"><span>BOAT RACE</span><strong>YODデータ本舗</strong></div>
  </header>
  <main class="home" id="home-view">
   <button type="button" id="abc-sync-open" class="abc-sync-open">端末同期</button>
@@ -80,7 +102,7 @@
    <a class="management-link" href="https://kyoteibiyori.com/" target="_blank" rel="noopener noreferrer"><strong>ボートレース日和</strong><span>kyoteibiyori.com</span></a>
   </section>
   <iframe id="sns-frame" class="site-frame" title="SNS投稿画像の作成" hidden></iframe>
-  <nav class="bottom-nav" id="bottom-nav" aria-label="項目の切り替え"></nav>
+  <nav class="bottom-nav" id="bottom-nav" aria-label="項目の切り替え"><button class="nav-item" id="main-menu" type="button" aria-label="メニュー"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>メニュー</span></button></nav>
  </main>
 </div>
 <dialog id="abc-sync-dialog" class="abc-sync-dialog" aria-labelledby="abc-sync-heading">
@@ -102,7 +124,7 @@
 // 一覧作成は初回選択時に読み込み、タブ移動では再読み込みしない。
 const resultsURL='https://boatrace-abc-create.255c6r8df8.workers.dev/creator/fixed-daily.html';
 const legacyResultsURL='https://boatrace-abc-results.pages.dev/';
-function freshResultsURL(){const url=new URL(new URL(location.href).searchParams.get('legacy')==='1'?legacyResultsURL:resultsURL);url.searchParams.set('app_view','20261127-host-storage');if(url.origin===new URL(resultsURL).origin)url.searchParams.set('app_storage','host-v1');return url.href;}
+function freshResultsURL(){const url=new URL(new URL(location.href).searchParams.get('legacy')==='1'?legacyResultsURL:resultsURL);url.searchParams.set('app_view','20261127-host-storage');if(url.origin===new URL(resultsURL).origin){url.searchParams.set('app_storage','host-v1');url.searchParams.set('layout','yod');}return url.href;}
 let resultsNeedsRefresh=false;
 const creatorURL='https://boatrace-abc-create.255c6r8df8.workers.dev/creator/index.html?v=20261127-host-storage&app_storage=host-v1';
 const icons={
@@ -124,7 +146,8 @@ for(const item of items){
 }
 function sample(item){return '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#121d29;color:#eff6f8;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Noto Sans CJK JP",sans-serif}body{display:flex;align-items:center;justify-content:center;text-align:center;min-height:350px;padding:40px 22px}.sample{width:100%}.number{font-size:76px;line-height:1.15;font-weight:750;letter-spacing:-5px;color:#28424d;margin-bottom:23px}.mark{width:66px;height:66px;color:#83e0d3;border:1px solid #376264;background:#1c363d;border-radius:19px;margin:0 auto 24px;display:grid;place-items:center}.mark svg{width:31px;height:31px}.tag{font-size:10px;letter-spacing:2.6px;color:#83b6b7;margin:0 0 7px}h2{font-size:25px;font-weight:700;margin:0}p{font-size:12px;line-height:1.9;color:#94a8ba;margin:13px 0 0}.line{height:1px;width:45px;background:#376264;margin:24px auto 0}</style><div class="sample"><div class="number">'+item.number+'</div><div class="mark">'+icon(item)+'</div><p class="tag">'+([6,7].includes(item.id)?'':'SAMPLE SCREEN')+'</p><h2>'+item.name+'</h2><p>'+([6,7].includes(item.id)?'表示内容は未設定です。':'ここに「'+item.name+'」のサイトが入ります。')+'</p><div class="line"></div></div></html>';}
 function render(){
- const match=location.hash.match(/^#item-(\d+)$/),item=match?items.find(entry=>entry.id===Number(match[1])):null;
+ const match=location.hash.match(/^#item-(\d+)$/),item=match?items.find(entry=>entry.id===Number(match[1])):!location.hash?items.find(entry=>entry.id===2):null;
+ document.body.classList.toggle('yod-results',item?.id===2&&new URL(location.href).searchParams.get('legacy')!=='1');
  $('home-view').hidden=!!item;$('screen-view').hidden=!item;
  $('sns-frame').hidden=item?.id!==5;
  if(item?.id===5&&!$('sns-frame').hasAttribute('src'))$('sns-frame').src='sns/index.html?v=20261104-table8';
@@ -141,6 +164,7 @@ function render(){
  for(const tab of $('bottom-nav').children){if(tab.dataset.item===String(item.id))tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');}
 }
 $('creator-frame').addEventListener('load',()=>{resultsNeedsRefresh=true;});
+$('main-menu').addEventListener('click',()=>{location.hash='home';});
 $('back-home').addEventListener('click',()=>{location.hash='home';});window.addEventListener('hashchange',render);render();
 </script>
 </body>
