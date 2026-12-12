@@ -1,5 +1,6 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
-import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=cumulative-history';
+import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
+import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
 import { mountRaceCards } from './abc-racecards.js?v=race-picker-3';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
@@ -83,6 +84,10 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     </div>
   </section>
   <div id="abc-summary" hidden>
+  ${pageParams.get('app_storage') === 'host-v1' ? `<div class="abc-actions">
+    <button type="button" id="abc-restore-history">過去の累計を復元</button>
+    <p id="abc-restore-status" role="status"></p>
+  </div>` : ''}
   <section class="panel" aria-labelledby="abc-formation-title">
     <h2 id="abc-formation-title">ABCの買い目検証</h2>
     <form id="abc-formation">
@@ -884,5 +889,9 @@ window.addEventListener('message', event => {
   else void loadDate(true);
 });
 window.addEventListener('focus', () => { if (!busy) void loadDate(true); });
+const restoreHistoryButton = $('abc-restore-history');
+if (restoreHistoryButton && window.parent !== window) {
+  bindPastHistory(restoreHistoryButton, $('abc-restore-status'), firstDate, today);
+}
 void loadDate();
 void restoreMissingLocalDays(firstDate, dateInput.value);
