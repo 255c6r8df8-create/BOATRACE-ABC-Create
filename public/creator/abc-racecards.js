@@ -91,7 +91,7 @@ function element(tag, className, text) {
   return node;
 }
 
-export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus, venueRetry, raceContent, status, retry, list, nextRace, api, venueName, table }) {
+export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus, venueRetry, raceContent, status, retry, list, nextRace, raceSelect, api, venueName, table }) {
   let date = '';
   let schedule;
   let selectedVenue;
@@ -134,7 +134,19 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     nextRace.dataset.race = next.race;
   }
 
+  function showRace(race) {
+    if (!raceSelect) return;
+    raceSelect.value = String(race);
+    for (const card of cards.values()) card.node.hidden = String(card.race) !== raceSelect.value;
+  }
+
+  if (raceSelect) {
+    raceSelect.replaceChildren(...raceNumbers.map(race => new Option(race + 'R', String(race))));
+    raceSelect.addEventListener('change', () => showRace(raceSelect.value));
+  }
+
   nextRace.addEventListener('click', () => {
+    showRace(nextRace.dataset.race);
     const card = cards.get(selectedVenue + ':' + nextRace.dataset.race)?.node;
     card?.scrollIntoView({ block: 'start' });
   });
@@ -159,6 +171,26 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       card.decision.hidden = !style;
       card.decision.dataset.decision = style || '';
       card.decision.textContent = style ? decision : '';
+      if (card.officialResult) {
+        const body = element('div', 'yod-official-outcome');
+        if (result?.status === 'confirmed' && !cancelled) {
+          const order = element('div', 'yod-order');
+          order.setAttribute('aria-label', '着順 ' + result.order.join('、'));
+          result.order.forEach((lane, index) => {
+            const place = element('div', 'yod-place');
+            place.append(element('span', 'yod-place-label', index + 1 + '着'),
+              element('strong', 'abc-lane abc-lane-' + lane, lane));
+            order.append(place);
+          });
+          const payout = element('div', 'yod-payout');
+          payout.append(element('span', '', '3連単配当'),
+            element('strong', '', result.payout.toLocaleString('ja-JP') + '円'));
+          body.append(order, payout);
+        } else {
+          body.append(element('p', 'abc-entry-unavailable', cancelled ? '中止' : '結果未取得'));
+        }
+        card.officialResult.replaceChildren(element('h3', '', '公式結果'), body);
+      }
       if (!selection) continue;
       card.title.textContent = label + ' 買い目（' + selection.tickets.length + '点）';
       card.forms.textContent = selection.forms.join(' ／ ');
@@ -209,6 +241,8 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     const deadline = element('span', 'abc-entry-deadline');
     heading.append(element('h2', 'abc-entry-number', race + 'R'), deadline, badge, decision);
     card.append(heading);
+    const officialResult = raceSelect ? element('section', 'yod-official-result') : null;
+    if (officialResult) card.append(officialResult, element('h3', 'yod-roster-title', '出走表'));
 
     const info = element('div', 'abc-entry-info');
     displayRoster(view, race, info);
@@ -222,9 +256,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     const title = element('strong', 'abc-entry-selection-title');
     const forms = element('div', 'abc-entry-forms');
     const result = element('div', 'abc-entry-result');
-    selection.append(title, forms, result);
+    selection.append(title, forms);
+    if (!officialResult) selection.append(result);
     card.append(link, selection);
-    cards.set(venue + ':' + race, { node: card, info, race, badge, decision, selection, title, forms, result, deadline, cancelled });
+    cards.set(venue + ':' + race, { node: card, info, race, badge, decision, selection, title, forms, result, deadline, cancelled, officialResult });
     return card;
   }
 
@@ -324,6 +359,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       };
       cache.set(venue, view);
     }
+    const previousView = activeView;
     activeView = view;
     if (!view.loading) {
       view.loading = true;
@@ -343,6 +379,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     }
     cards.clear();
     list.replaceChildren(...raceNumbers.map(race => raceCard(view, race)));
+    if (raceSelect) showRace(previousView === view ? raceSelect.value : upcoming(view)[0]?.race ?? 1);
     setMessage(view.wanted.some(race => !view.entries.has(race)) ? '出走表を取得中…' : '');
     updateSelections(snapshotDate, snapshot);
   }

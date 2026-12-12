@@ -1,6 +1,6 @@
 import { classify, raceColor } from './abc-rules.js?v=20261205-c-grade';
 import { accessDay } from './abc-storage.js?v=20261128-results';
-import { mountRaceCards } from './abc-racecards.js?v=20261204-meeting-day';
+import { mountRaceCards } from './abc-racecards.js?v=yod-layout-1';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
@@ -29,12 +29,17 @@ const bPresetLabels = {
 };
 
 const extractMode = document.body.dataset.mode === 'extract';
+const yodLayout = !extractMode && new URL(location.href).searchParams.get('layout') === 'yod';
+if (yodLayout) document.body.classList.add('yod-races');
 const main = document.getElementById('abc-app');
 main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレース'}</h1>
   <a id="abc-other-view">${extractMode ? '本日のレース・集計' : 'レース選択'}</a></header>
-  <section class="panel">
+  <section class="panel abc-race-controls">
+    ${yodLayout ? '<div id="abc-date-shortcuts" aria-label="開催日を切り替える"><button type="button" data-offset="0"></button><button type="button" data-offset="1"></button></div>' : ''}
     <div class="abc-controls">
-      <label>開催日<input id="abc-date" type="date" required></label>
+      ${yodLayout
+        ? '<details class="yod-date-picker"><summary>日付指定</summary><label>開催日<input id="abc-date" type="date" required></label></details>'
+        : '<label>開催日<input id="abc-date" type="date" required></label>'}
       ${extractMode ? '<label>レース<select id="abc-race"><option value="">全レース</option></select></label>' :
         '<label id="abc-card-venue-label" class="abc-card-venue-control">開催場<button id="abc-card-venue" type="button" aria-label="開催一覧を開く" aria-controls="abc-venue-panel" aria-expanded="true">開催一覧</button></label>'}
       <div class="abc-actions">
@@ -59,6 +64,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       <button id="abc-venue-retry" type="button" hidden>開催情報を再取得</button>
     </section>
     <div id="abc-card-content" hidden>
+      ${yodLayout ? '<label class="yod-race-selection">レース<select id="abc-card-race"></select></label>' : ''}
       <button id="abc-next-race" type="button" hidden></button>
       <p id="abc-card-status" role="status"></p>
       <button id="abc-card-retry" type="button" hidden>出走表を再取得</button>
@@ -148,6 +154,7 @@ const raceCards = extractMode ? null : mountRaceCards({
   retry: $('abc-card-retry'),
   list: $('abc-card-list'),
   nextRace: $('abc-next-race'),
+  raceSelect: $('abc-card-race'),
   api,
   venueName,
   table,
@@ -837,6 +844,31 @@ const requested = new URL(location.href).searchParams.get('date');
 dateInput.value = datePattern.test(requested) ? requested : today();
 if (!dateInput.value) dateInput.value = today();
 dateInput.addEventListener('change', () => loadDate());
+if (yodLayout) {
+  const buttons = [...$('abc-date-shortcuts').querySelectorAll('button')];
+  const dateFor = offset => {
+    const date = new Date(today() + 'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate() + offset);
+    return date.toISOString().slice(0, 10);
+  };
+  const refreshDateShortcuts = () => {
+    for (const button of buttons) {
+      const offset = Number(button.dataset.offset);
+      const date = dateFor(offset);
+      const shortDate = date.slice(5).split('-').map(Number).join('/');
+      button.textContent = (offset ? '翌日' : '当日') + '（' + shortDate + '）';
+      button.setAttribute('aria-pressed', String(dateInput.value === date));
+    }
+  };
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      dateInput.value = dateFor(Number(button.dataset.offset));
+      dateInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  dateInput.addEventListener('change', refreshDateShortcuts);
+  refreshDateShortcuts();
+}
 $('abc-group').addEventListener('change', render);
 $('abc-color').addEventListener('change', render);
 $('abc-extract')?.addEventListener('click', () => run(extract));
