@@ -48,7 +48,7 @@ async function call(action, method, params, day, useToken = token) {
 
 function showStatus() {
   buttonText();
-  $('abc-sync-join').hidden = Boolean(token);
+  if (!token) $('abc-sync-join-options').open = true;
   $('abc-sync-invite').textContent = token ? '新しい連動コードを出す' : '同期を始める';
   if (!token) status('最初に記録がある端末で同期を始めます。もう一方の端末に連動コードを入力してください。');
 }
@@ -62,26 +62,29 @@ function watch(date, writing) {
   if (writing || Date.now() - (checked.get(date) ?? 0) >= 10_000) void synchronize(false, writing);
 }
 
-function syncDate(date, send) {
-  const pending = inFlight.get(date);
+function syncDate(date, send, usingToken) {
+  const key = usingToken + '|' + date;
+  const pending = inFlight.get(key);
   if (pending) return pending;
-  const task = transferDay(date, send).finally(() => inFlight.delete(date));
-  inFlight.set(date, task);
+  const task = transferDay(date, send, usingToken).finally(() => inFlight.delete(key));
+  inFlight.set(key, task);
   return task;
 }
 
 async function prepare(date) {
   if (!token || !navigator.onLine || (reconciled.has(date) && Date.now() - (checked.get(date) ?? 0) < 10_000)) return;
+  const usingToken = token;
   let timeout;
   const restore = async () => {
     if (!reconciled.has(date) && !queue.has(date)) {
       const local = await adapter.read(date);
+      if (usingToken !== token) return;
       if (local && (Object.keys(local.entries).length || Object.keys(local.results).length)) {
         queue.add(date);
         persistQueue();
       }
     }
-    await syncDate(date, queue.has(date));
+    if (usingToken === token) await syncDate(date, queue.has(date), usingToken);
   };
   try {
     await Promise.race([
@@ -93,14 +96,18 @@ async function prepare(date) {
   }
 }
 
-async function transferDay(date, send) {
+async function transferDay(date, send, usingToken) {
   const local = send ? await adapter.read(date) : null;
+  if (usingToken !== token) return;
   const body = send && local ?
-    await call('day', 'PUT', { date }, { entries: local.entries, results: local.results }) :
-    await call('day', 'GET', { date });
+    await call('day', 'PUT', { date }, { entries: local.entries, results: local.results }, usingToken) :
+    await call('day', 'GET', { date }, undefined, usingToken);
+  if (usingToken !== token) return;
   checked.set(date, Date.now());
   if (send) reconciled.add(date);
-  if (body.day && await adapter.apply(date, body.day, mergeDailyRecords)) {
+  const changed = body.day && await adapter.apply(date, body.day, mergeDailyRecords);
+  if (usingToken !== token) return;
+  if (changed) {
     for (const [frame, watching] of watched) {
       if (watching === date) frame.postMessage({ type: 'ABC_DAILY_SYNC_V1', date }, child);
     }
@@ -109,12 +116,13 @@ async function transferDay(date, send) {
     // The local transaction may have merged a newer save while this request was in flight.
     return;
   }
-  if (send) queue.delete(date);
+  if (send && usingToken === token) queue.delete(date);
 }
 
 async function synchronize(refresh = false, flush = false) {
   if (!token || !adapter || running || (!flush && document.visibilityState === 'hidden') || !navigator.onLine) return;
   running = true;
+  const usingToken = token;
   let failed = false;
   try {
     const visibleDates = [...new Set([...watched].filter(([frame]) =>
@@ -122,34 +130,45 @@ async function synchronize(refresh = false, flush = false) {
       .map(([, date]) => date))].filter(date => refresh || Date.now() - (checked.get(date) ?? 0) >= 10_000);
     const dates = [...new Set(flush ? [...queue, ...visibleDates] : [...visibleDates, ...queue])].slice(0, 8);
     for (const date of dates) {
+      if (usingToken !== token) break;
       try {
-        await syncDate(date, queue.has(date));
+        await syncDate(date, queue.has(date), usingToken);
       } catch (error) {
+        if (usingToken !== token) break;
         failed = true;
         status('同期できませんでした。端末の記録は保存されています。 ' + error.message);
       }
     }
-    if (!failed && (dates.length || !previousFailure)) {
-      status(queue.size ? '保存済みの記録を同期中です。' : '端末は連動済みです。');
+    if (usingToken === token) {
+      if (!failed && (dates.length || !previousFailure)) {
+        status(queue.size ? '保存済みの記録を同期中です。' : '端末は連動済みです。');
+      }
+      previousFailure = failed || (!dates.length && previousFailure);
     }
-    previousFailure = failed || (!dates.length && previousFailure);
   } finally {
     persistQueue();
     running = false;
   }
-  if (!failed && queue.size) window.setTimeout(() => void synchronize(), 300);
+  if (usingToken !== token || (!failed && queue.size)) window.setTimeout(() => void synchronize(), 300);
+}
+
+function enqueueSavedDates(dates) {
+  for (const date of dates.sort().reverse()) queue.add(date);
+  localStorage.setItem(queueName, JSON.stringify([...queue]));
 }
 
 async function connect(newToken) {
   if (!tokenPattern.test(newToken)) throw Error('端末の連動情報を確認できません。');
-  const storedDates = await adapter.dates();
-  for (const date of storedDates.sort().reverse()) queue.add(date);
-  localStorage.setItem(queueName, JSON.stringify([...queue]));
+  enqueueSavedDates(await adapter.dates());
   localStorage.setItem(syncKeyName, newToken);
   token = newToken;
   reconciled.clear();
   checked.clear();
+  previousFailure = false;
+  $('abc-sync-join-options').open = false;
+  $('abc-sync-offer').hidden = true;
   showStatus();
+  status('保存済みの記録を同期中です。');
   void synchronize();
 }
 
@@ -163,8 +182,12 @@ $('abc-sync-invite').addEventListener('click', async event => {
   control.disabled = true;
   try {
     const data = await call('invite', 'POST');
-    if (!token) await connect(data.token);
     if (!/^\d{12}$/.test(data.code)) throw Error('連動コードを取得できません。');
+    if (!token) await connect(data.token);
+    else {
+      enqueueSavedDates(await adapter.dates());
+      void synchronize(false, true);
+    }
     offerUntil = Date.now() + 300_000;
     $('abc-sync-code').textContent = data.code.match(/.{4}/g).join(' ');
     $('abc-sync-offer').hidden = false;
