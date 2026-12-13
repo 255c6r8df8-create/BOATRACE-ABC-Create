@@ -69,6 +69,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <button id="abc-view-card" type="button" aria-pressed="true" aria-controls="abc-card-panel">開催一覧</button>
     <button id="abc-view-summary" type="button" aria-pressed="false" aria-controls="abc-summary">集計</button>
   </div>
+  <a id="abc-replay" href="https://boatcast.jp/index.html" target="_blank" rel="noopener noreferrer">リプレイ</a>
   <section id="abc-card-panel" aria-label="出走表">
     <section id="abc-venue-panel" aria-labelledby="abc-venue-heading">
       <h2 id="abc-venue-heading">開催一覧</h2>
