@@ -1,8 +1,14 @@
 import { additionalColumns, additionalRows, cumulativeColumns, cumulativeRows, dailyColumns, dailyRows, firstDate, recordsForDay } from './abc-management.mjs?v=20261129-hit-return';
 import { mergeDailyRecords, syncEndpoint, syncKeyName } from './abc-sync-data.mjs?v=20261129-management';
 
+import { finishRateColumns, finishRateRows } from './abc-finish-rates.mjs?v=20261203';
+import { recommendationPrefix, selectedRaces } from './abc-recommendations-store.mjs?v=1';
+
 const get = id => document.getElementById(id);
-const analysisMode = new URL(window.location.href).searchParams.get('view') === 'analysis';
+const params = new URL(window.location.href).searchParams;
+const analysisMode = params.get('view') === 'analysis';
+const report = params.get('report');
+let recommendations = new Set();
 const dayPicker = get('day');
 const status = get('status');
 const storage = window.abcDailySyncStorage;
@@ -43,14 +49,28 @@ function renderTable(id, columns, rows) {
   container.append(table);
 }
 
-function renderCumulative() {
-  const records = [...days.values()].flatMap(day => day.records);
+function renderCumulative(records = [...days.values()].flatMap(day => day.records)) {
   renderTable('cumulative-table', cumulativeColumns, cumulativeRows(records, calculate));
+}
+
+function refreshRecommendations() {
+  try {
+    const next = new Set(selectedRaces().map(({ date, key }) => date + '|' + key));
+    const changed = next.size !== recommendations.size || [...next].some(id => !recommendations.has(id));
+    recommendations = next;
+    return changed;
+  } catch {
+    return false;
+  }
 }
 
 function render() {
   if (analysisMode) {
-    renderCumulative();
+    const records = [...days.values()].flatMap(day => day.records);
+    renderCumulative(records);
+    renderTable('finish-cumulative-table', finishRateColumns, records.length ? finishRateRows(records) : []);
+    const marked = records.filter(({ date, key }) => recommendations.has(date + '|' + key));
+    renderTable('recommendations-cumulative-table', cumulativeColumns, cumulativeRows(marked, calculate));
     return;
   }
   const dates = [...days.keys()].sort().reverse();
@@ -132,7 +152,8 @@ async function refresh() {
     const keys = [...new Set([...await storage.dates(), ...legacyDays.keys()])].filter(date => date >= firstDate);
     const updated = await Promise.all(keys.map(date => loadLocal(date)));
     const activeTable = analysisMode ? 'cumulative-table' : showAdditional ? 'additional-table' : 'daily-table';
-    if (updated.some(Boolean) || !get(activeTable).hasChildNodes()) render();
+    const recommendationsChanged = analysisMode && refreshRecommendations();
+    if (recommendationsChanged || updated.some(Boolean) || !get(activeTable).hasChildNodes()) render();
     let key;
     try { key = localStorage.getItem(syncKeyName); } catch {}
     if (/^[0-9a-f]{64}$/.test(key ?? '')) await loadCloud(key);
@@ -228,8 +249,17 @@ function setView(additional) {
 }
 
 if (analysisMode) {
-  document.title = 'ABC分析｜ボート研究';
-  get('page-title').textContent = 'ABC分析';
+  const finish = report === 'finish';
+  const recommended = report === 'recommendations';
+  const title = finish ? '着順の累計' : recommended ? 'おすすめの累計' : 'ABC分析';
+  document.title = title + '｜ボート研究';
+  get('page-title').textContent = title;
+  get('daily').hidden = finish || recommended;
+  get('analysis-finish').hidden = !finish;
+  get('analysis-recommendations').hidden = !recommended;
+  window.addEventListener('storage', event => {
+    if (event.key?.startsWith(recommendationPrefix)) void refresh();
+  });
   const backLink = get('back-link');
   backLink.href = './#item-4';
   backLink.textContent = '〈 分析に戻る';
