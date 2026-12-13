@@ -61,7 +61,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       </div>
     </div>
     ${extractMode ? '<p>1号艇の級別は、A・BがA1・A2、CがB1・B2です。</p>' : ''}
-    ${extractMode ? '<details><summary>開催場を指定（未選択は全開催場）</summary><div id="abc-venues" class="abc-venues"></div></details>' : ''}
+    ${extractMode ? '<details><summary>表示場を指定（未選択は全開催場）</summary><div id="abc-venues" class="abc-venues"></div></details>' : ''}
     <p id="abc-status" role="status" aria-live="polite"></p>
     <details id="abc-issues" hidden><summary>取得できなかったレース</summary><ul></ul></details>
   </section>
@@ -283,7 +283,9 @@ function render() {
     raceCards.updateSelections(dateInput.value, day, outcome);
   }
   const group = $('abc-group').value;
-  const shown = group ? races.filter(row => row.selection.group === group) : races;
+  const displayVenues = new Set(Array.from(document.querySelectorAll('#abc-venues input:checked'), input => input.value));
+  const shown = races.filter(row => (!group || row.selection.group === group) &&
+    (!displayVenues.size || displayVenues.has(row.venue)));
   const countLabel = rows => {
     const cancelledCount = rows.filter(cancelled).length;
     return (rows.length - cancelledCount) + 'R' + (cancelledCount ? '（中止 ' + cancelledCount + 'R）' : '');
@@ -691,7 +693,6 @@ async function save(date, changes) {
 }
 
 async function extract(date) {
-  const selectedVenues = new Set([...document.querySelectorAll('#abc-venues input:checked')].map(input => input.value));
   const selectedRace = Number($('abc-race').value);
   note('公式開催情報を取得中');
   const { schedule } = await getVenueSchedule(api, date);
@@ -705,7 +706,6 @@ async function extract(date) {
   const historical = date < today();
   let reused = 0;
   for (const venue of schedule.venues) {
-    if (selectedVenues.size && !selectedVenues.has(venue)) continue;
     const status = schedule.statuses.find(row => row.venue === venue);
     if (!status || status.blocked) {
       issues.push(venueName(venue) + '：' + (status?.reason || '開催状況を確認できません。'));
@@ -900,6 +900,7 @@ if (yodLayout) {
   refreshDateShortcuts();
 }
 $('abc-group').addEventListener('change', render);
+$('abc-venues')?.addEventListener('change', render);
 $('abc-extract')?.addEventListener('click', () => run(extract));
 $('abc-reconcile').addEventListener('click', () => run(date => reconcile(date, !extractMode)));
 channel?.addEventListener('message', event => {
