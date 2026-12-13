@@ -1,7 +1,7 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
-import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=venue-first';
+import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=shared-schedule';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';

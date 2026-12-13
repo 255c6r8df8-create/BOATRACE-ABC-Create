@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { mergeDailyRecords } from "../docs/app-wrapper/abc-sync-data.mjs";
 import { parseDate } from "../lib/boatrace";
+import { loadOfficialSchedule, scheduleCacheHeaders } from "../app/api/schedule/route";
 
 const pages = "https://boatrace-abc-app.pages.dev";
 const prefix = "/api/abc-sync/";
@@ -73,6 +74,39 @@ async function readBody(request: Request): Promise<unknown> {
 }
 
 export class AbcSync extends DurableObject {
+  private readonly schedulePending = new Map<string, Promise<{ body: string; status: number }>>();
+
+  private async officialSchedule(iso: string, stamp: string) {
+    const key = "official-schedule:" + iso;
+    const previous = await this.ctx.storage.get<{ retrievedAt: string }>(key);
+    if (previous) {
+      const headers = scheduleCacheHeaders(previous.retrievedAt);
+      if (headers["Cache-Control"] !== "no-store") return Response.json(previous, { headers });
+    }
+
+    let pending = this.schedulePending.get(iso);
+    if (!pending) {
+      pending = (async () => {
+        const response = await loadOfficialSchedule(iso, stamp);
+        const body = await response.text();
+        if (response.ok) {
+          await this.ctx.storage.put(key, JSON.parse(body)).catch(() => {});
+          if (!previous) {
+            const dates = await this.ctx.storage.list({ prefix: "official-schedule:" }).catch(() => null);
+            const cutoff = "official-schedule:" + new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+            const expired = dates && [...dates.keys()].filter(date => date < cutoff);
+            if (expired?.length) await this.ctx.storage.delete(expired).catch(() => {});
+          }
+        }
+        return { body, status: response.status };
+      })().finally(() => { this.schedulePending.delete(iso); });
+      this.schedulePending.set(iso, pending);
+    }
+    const { body, status } = await pending;
+    const headers = status === 200 ? scheduleCacheHeaders(JSON.parse(body).retrievedAt) : { "Cache-Control": "no-store" };
+    return new Response(body, { status, headers: { ...headers, "Content-Type": "application/json" } });
+  }
+
   private pairing(action: string, client: string, supplied: string) {
     return this.ctx.storage.transactionSync(() => {
       const sql = this.ctx.storage.sql;
@@ -122,6 +156,10 @@ export class AbcSync extends DurableObject {
 
   async fetch(request: Request) {
     const url = new URL(request.url);
+    if (url.pathname === "/official-schedule") {
+      const { iso, stamp } = parseDate(url.searchParams.get("date"));
+      return this.officialSchedule(iso, stamp);
+    }
     if (url.pathname === "/official-roster") return this.officialRoster(request, parseDate(url.searchParams.get("date")).iso);
     if (url.pathname === "/invite" || url.pathname === "/redeem") {
       return this.pairing(url.pathname.slice(1), request.headers.get("X-Abc-Client") || "unknown",
