@@ -2,7 +2,7 @@ import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
 import { createRecommendations } from './abc-recommendations.js?v=2';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
-import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=race-stage';
+import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=restore-saved-rosters';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
@@ -415,10 +415,10 @@ async function loadDate(fromAction = false) {
   }
 }
 
-async function api(path, params) {
+async function api(path, params, timeout = 65_000) {
   const response = await fetch('/api/' + path + '?' + new URLSearchParams(params), {
     cache: path === 'schedule' && !params.venue ? 'default' : 'no-store',
-    signal: AbortSignal.timeout(65_000),
+    signal: AbortSignal.timeout(timeout),
   });
   const data = await response.json();
   if (!response.ok) throw Error(data.error || '公式情報を取得できません。');
