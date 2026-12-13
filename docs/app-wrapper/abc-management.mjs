@@ -18,6 +18,7 @@ export const additionalColumns = [
   '出走元資料', '結果元資料', '分析採用',
 ];
 const venues = '桐生 戸田 江戸川 平和島 多摩川 浜名湖 蒲郡 常滑 津 三国 びわこ 住之江 尼崎 鳴門 丸亀 児島 宮島 徳山 下関 若松 芦屋 福岡 唐津 大村'.split(' ');
+export const venueName = venue => venues[Number(venue) - 1];
 const isRace = ([key, row]) => row && key === row.venue + ':' + row.race &&
   groups.includes(row.selection?.group) && Array.isArray(row.selection?.tickets) &&
   row.selection.tickets.length > 0 && row.selection.tickets.every(bet => /^[1-6]{3}$/.test(bet));
