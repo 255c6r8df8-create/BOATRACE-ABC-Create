@@ -13,6 +13,7 @@ const official=loadModule('lib/boatrace.ts');
 const attempts=[];
 const caches={};
 let active=0,peak=0;
+let unpublishedFinal=false;
 const route=loadModule('app/api/sns-entry/route.ts',id=>id.endsWith('boatrace')?{
   ...official,
   async fetchOfficialHtml(source){
@@ -23,7 +24,15 @@ const route=loadModule('app/api/sns-entry/route.ts',id=>id.endsWith('boatrace')?
     if(new URL(source).searchParams.get('rno')==='2')throw Error('temporary upstream error');
     return source;
   }
-}:{entryDeadline:()=>null,parseEntry:(source,stamp,venue,race)=>[{source,stamp,venue,race,lane:1,nationalTwo:'42.11',grade:'A2'}]},{caches});
+}:{
+  entryDeadline:()=>null,
+  entryRaceStage:source=>({'1':'準優勝戦','12':'優勝戦'})[new URL(source).searchParams.get('rno')]??null,
+  verifyEntryIdentity:()=>{},
+  parseEntry(source,stamp,venue,race){
+    if(unpublishedFinal&&race===12)throw Error('出走表は未掲載');
+    return [{source,stamp,venue,race,lane:1,nationalTwo:'42.11',grade:'A2'}];
+  },
+},{caches});
 const get=query=>route.GET(new Request('https://example.org/api/sns-entry?date=2026-11-26&venue=17&'+query));
 const batch=await get('races=1,2,3,4,5,6,7,8,9,10,11,12');
 assert.equal(batch.status,200);
@@ -64,7 +73,10 @@ assert.equal(attempts.length,before+3);
 const sharedRows = new Map();
 const shared = {
   async read(date, venue) { return sharedRows.get(date + venue) ?? []; },
-  async write(date, venue, entries) { sharedRows.set(date + venue, entries); },
+  async write(date, venue, entries) {
+    const previous = await this.read(date, venue);
+    sharedRows.set(date + venue, [...new Map([...previous, ...entries].map(entry => [entry.race, entry])).values()]);
+  },
 };
 const req = query => new Request('https://example.org/api/sns-entry?date=2026-11-26&venue=17&' + query);
 responses.clear();
@@ -81,7 +93,27 @@ assert.deepEqual(extracted.entries.map(entry=>entry.boats[0]), [
 ]);
 assert.equal(attempts.length, coldStart + 2);
 
-const { parseEntry } = loadModule('lib/sns-entry.ts');
+const legacy = { ...phone.entries[0] };
+delete legacy.stage;
+sharedRows.set('2026-11-2617', [legacy, phone.entries[1]]);
+const beforeCards = attempts.length;
+const cards = await (await route.rosterResponse(req('races=1,3&view=cards'), shared)).json();
+assert.deepEqual(cards.entries.map(entry => entry.stage), ['準優勝戦', null]);
+assert.equal(attempts.length, beforeCards + 1);
+await route.rosterResponse(req('races=1,3&view=cards'), shared);
+assert.equal(attempts.length, beforeCards + 1);
+unpublishedFinal = true;
+const final = await (await route.rosterResponse(req('races=12&view=cards'), shared)).json();
+assert.equal(final.entries[0].stage, '優勝戦');
+assert.equal(final.entries[0].error, '出走表は未掲載');
+assert.equal((await shared.read('2026-11-26','17')).some(entry=>entry.race===12), false);
+
+const { entryRaceStage, parseEntry } = loadModule('lib/sns-entry.ts');
+const stageHeading = title => `<h3 class="title16_titleDetail__add2020">${title}　1800m</h3>`;
+assert.equal(entryRaceStage(stageHeading('準優勝戦')), '準優勝戦');
+assert.equal(entryRaceStage(stageHeading('優勝戦')), '優勝戦');
+assert.equal(entryRaceStage(stageHeading('準優勝戦進出戦')), null);
+assert.equal(entryRaceStage('<p>優勝戦</p>' + stageHeading('一般戦')), null);
 const roster = `<title>出走表</title><a href="/owpc/pc/race/racelist?rno=1&jcd=17&hd=20261126">1R</a>
 <table><tr><th>登録番号</th><th>平均ST</th><th>全国</th><th>モーター</th></tr>${
   Array.from({ length: 6 }, (_, i) => {
