@@ -2,7 +2,7 @@ import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
 import { createRecommendations } from './abc-recommendations.js?v=2';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
-import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=app-race-cache';
+import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=resume-race-view';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
@@ -214,23 +214,6 @@ if (raceCards) {
   };
   $('abc-view-card').addEventListener('click', () => showSummary(false));
   $('abc-view-summary').addEventListener('click', () => showSummary(true));
-
-  const returnToVenues = () => {
-    showSummary(false);
-    window.scrollTo(0, 0);
-  };
-  window.addEventListener('pageshow', event => {
-    if (event.persisted) returnToVenues();
-  });
-  if (window.parent !== window && typeof IntersectionObserver === 'function') {
-    let visible;
-    new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting && visible === false) returnToVenues();
-        visible = entry.isIntersecting;
-      }
-    }).observe(document.documentElement);
-  }
 }
 
 if (extractMode) {
