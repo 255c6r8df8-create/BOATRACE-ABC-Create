@@ -310,7 +310,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     const wanted = view.wanted.filter(race => !view.entries.has(race));
     if (!wanted.length) return;
     try {
-      const data = await api('sns-entry', { date: view.date, venue: view.venue, races: wanted.join(','), view: 'cached' });
+      const data = await api('sns-entry', { date: view.date, venue: view.venue, races: wanted.join(','), view: 'cached' }, 1500);
       if (data.date !== view.date || data.venue !== view.venue || !Array.isArray(data.entries)) return;
       const updated = [];
       for (const entry of data.entries) {
@@ -401,10 +401,8 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
 
     view.loading = true;
     view.timesRequest ??= refreshTimes(view).finally(() => { view.timesRequest = undefined; });
-    void refreshEntries(view).then(async () => {
-      if (activeView === view && view.wanted.some(race => !view.entries.has(race))) {
-        await readSharedEntries(view);
-      }
+    void readSharedEntries(view).then(() => {
+      if (activeView === view) return refreshEntries(view);
     }).finally(() => {
       view.loading = false;
       if (activeView !== view) return;
