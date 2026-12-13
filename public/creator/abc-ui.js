@@ -182,6 +182,18 @@ const raceCards = extractMode ? null : mountRaceCards({
   table,
 });
 
+const backToTop = $('abc-back-to-top');
+if (backToTop) {
+  const updateBackToTop = () => { backToTop.hidden = window.scrollY < 180; };
+  window.addEventListener('scroll', updateBackToTop, { passive: true });
+  backToTop.addEventListener('click', () => {
+    const viewButton = $('abc-summary').hidden ? $('abc-view-card') : $('abc-view-summary');
+    viewButton.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  });
+  updateBackToTop();
+}
+
 if (raceCards) {
   const showSummary = summary => {
     $('abc-view-card').setAttribute('aria-pressed', String(!summary));
