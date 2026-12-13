@@ -221,23 +221,3 @@ body.yod-races {
 @media (max-height: 600px) {
   .yod-schedule-with-banner #abc-venue-grid .abc-venue-tile { min-height: 44px; }
 }
-
-.yod-race-picker {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px;
-  margin: 0 0 6px;
-}
-.yod-race-picker button {
-  min-width: 0;
-  min-height: 36px;
-  margin: 0;
-  padding: 3px 1px;
-  font-size: .81rem;
-  font-weight: 800;
-  color: #17416d;
-  border: 1px solid #a3c1df;
-  background: linear-gradient(#fff,#e2effc);
-}
-.yod-race-picker [data-race="all"] { grid-column: 1/-1; }
-.yod-race-picker button[aria-pressed="true"] { color: #fff; background: #165ea7; }

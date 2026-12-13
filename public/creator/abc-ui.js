@@ -1,7 +1,7 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
-import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=shared-schedule';
+import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=vertical-races';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
 import { bFormations, bFormationOrders, formationOrders, reportFormation } from './abc-formation.mjs?v=20261203-b-outer';
 import { finishRateColumns, finishRateRows, firstDate } from './abc-finish-rates.mjs?v=20261203';
@@ -76,7 +76,6 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       ${bannerURL ? '<div id="yod-schedule-banner" hidden><img class="yod-banner-fill" alt="" aria-hidden="true"><img class="yod-banner-art" alt="ターンで競り合うボートレースの5艇"></div>' : ''}
     </section>
     <div id="abc-card-content" hidden>
-      ${yodLayout ? '<div id="abc-card-races" class="yod-race-picker" role="group" aria-label="表示するレース"></div>' : ''}
       <button id="abc-next-race" type="button" hidden></button>
       <p id="abc-card-status" role="status"></p>
       <button id="abc-card-retry" type="button" hidden>出走表を再取得</button>
@@ -173,7 +172,7 @@ const raceCards = extractMode ? null : mountRaceCards({
   retry: $('abc-card-retry'),
   list: $('abc-card-list'),
   nextRace: $('abc-next-race'),
-  raceChooser: $('abc-card-races'),
+  yodLayout,
   api,
   venueName,
   table,
