@@ -39,7 +39,8 @@
 }
 .abc-view-switch button { margin: 0; padding: .4rem; border: 0; background: transparent; }
 .abc-view-switch button[aria-pressed="true"] { background: var(--accent); color: #fff; border: 0; }
-#abc-replay {
+#abc-replay,
+#abc-vote {
   display: flex;
   align-items: center;
   justify-content: center;
