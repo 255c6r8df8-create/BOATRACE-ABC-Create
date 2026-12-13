@@ -44,6 +44,27 @@
 #abc-card-retry { margin: 0 0 .7rem; }
 #abc-next-race { margin: 0 0 .7rem; padding: .45rem .65rem; border-color: var(--accent); color: var(--accent); }
 
+#abc-back-to-top { display: none; }
+body:has(#abc-summary:not([hidden]), #abc-card-panel:not([hidden]) #abc-card-content:not([hidden]))
+  #abc-back-to-top:not([hidden]) {
+  position: fixed;
+  z-index: 2;
+  right: .65rem;
+  bottom: .65rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 44px;
+  margin: 0;
+  padding: .45rem .8rem;
+  border: 1px solid #164c8d;
+  border-radius: .5rem;
+  background: #164c8d;
+  color: #fff;
+  box-shadow: 0 2px 6px #13294240;
+  font-weight: 700;
+}
+
 .abc-entry-card {
   margin: 0 0 1rem;
   overflow: hidden;
