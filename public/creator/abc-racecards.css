@@ -1,4 +1,5 @@
 .abc-page[data-mode="results"] {
+  --abc-table-hit-color: #b42318;
   color-scheme: light;
   background: #f8fafb;
   color: #132942;

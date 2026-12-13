@@ -1,4 +1,5 @@
 body.yod-races {
+  --abc-table-hit-color: #b42318;
   color-scheme: light;
   padding: 0;
   --ink: #172b42;
@@ -18,7 +19,6 @@ body.yod-races {
 .yod-races #abc-app { padding: 6px; width: 100%; }
 .yod-races a { color: #165ea7; }
 .yod-races th { color: #17416d; background: #eaf3ff; }
-.yod-races #abc-races .abc-hit { color: #b42318; }
 .yod-races :is(th,td) { border-color: #c5d8eb; }
 .yod-races .abc-controls input { color-scheme: light; }
 .yod-races :is(button,input,select):focus-visible { outline-color: #176cc0; }
