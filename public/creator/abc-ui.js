@@ -1,5 +1,6 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
+import { createRecommendations } from './abc-recommendations.js?v=1';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
 import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=vertical-races';
 import { secondPlaceCriteria, selectAFormation, selectThirdBoat, thirdPlaceCriteria } from './abc-a-condition.mjs?v=20261203-condition-priority';
@@ -32,6 +33,7 @@ const extractMode = document.body.dataset.mode === 'extract';
 const pageParams = new URL(location.href).searchParams;
 const yodTheme = pageParams.get('layout') === 'yod';
 const yodLayout = yodTheme && !extractMode;
+const hasRecommendations = !extractMode && window.parent !== window && pageParams.get('recommendations') === '1';
 if (yodTheme) document.body.classList.add('yod-races', extractMode ? 'yod-extract' : 'yod-schedule');
 
 function scheduleBannerURL() {
@@ -130,6 +132,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <div class="abc-filters">
       <label>分類 <select id="abc-group"><option value="">ABCカテゴリー別</option><option value="A">A 本命</option><option value="B">B 中穴</option><option value="C">C 穴</option></select></label>
     </div>
+    ${hasRecommendations ? '<p id="abc-recommendations-status" role="status"></p>' : ''}
     <div id="abc-races"></div>
   </section>
   ${extractMode ? '' : `<section id="abc-finish-summary" class="panel" hidden>
@@ -153,6 +156,7 @@ if (bannerURL) {
   art.src = bannerURL;
 }
 const dateInput = $('abc-date');
+const recommendations = hasRecommendations ? createRecommendations(render, $('abc-recommendations-status')) : null;
 const note = message => { $('abc-status').textContent = message; };
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('boatrace-abc-days') : null;
 let day = emptyDay();
@@ -185,7 +189,10 @@ if (raceCards) {
     $('abc-card-panel').hidden = summary;
     $('abc-card-venue-label').hidden = summary;
     $('abc-summary').hidden = !summary;
-    if (summary) checkPendingResults();
+    if (summary) {
+      recommendations?.load(dateInput.value);
+      checkPendingResults();
+    }
     else {
       raceCards.updateDate(dateInput.value);
       raceCards.openList();
@@ -294,6 +301,7 @@ function render() {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     const lead = [row.deadline || '―', { content: [link] }];
+    if (recommendations) lead.unshift(recommendations.cell(dateInput.value, key, link.textContent));
     const pattern = row.selection.pattern;
     const forms = { className: 'abc-forms', content: [row.selection.forms.join(' ／ ') + '（' + row.selection.tickets.length + '点）'] };
     const decision = { className: status === '的中' ? 'abc-hit' : '', content: [status] };
@@ -303,6 +311,7 @@ function render() {
   }
 
   const columns = ['締切', '場・R', 'パターン', '照合', '結果', '配当', '買い目（艇番）'];
+  if (recommendations) columns.unshift('おすすめ');
   const list = $('abc-races');
   list.replaceChildren();
   for (const [category, label] of Object.entries(groups)) {
@@ -358,6 +367,7 @@ function render() {
 async function loadDate(fromAction = false) {
   const date = dateInput.value;
   const token = ++readId;
+  if (recommendations && !$('abc-summary').hidden) recommendations.load(date);
   const url = new URL(extractMode ? 'fixed-daily.html' : 'index.html', location.href);
   url.searchParams.set('date', date);
   const storageMode = new URL(location.href).searchParams.get('app_storage');
