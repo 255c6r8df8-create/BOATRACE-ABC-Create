@@ -1,4 +1,4 @@
-import { readHostRaceCache, writeHostRaceCache } from './abc-race-cache.mjs';
+import { readHostRaceCache, writeHostRaceCache } from './abc-race-cache.mjs?v=resume-race-view';
 
 const raceNumbers = Array.from({ length: 12 }, (_, index) => index + 1);
 const officialOrigin = 'https://www.boatrace.jp';
