@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'">
+  <title>ABCの保存記録を移す｜ボート研究</title>
+  <style>
+    body { margin: 0; background: #f2f7fc; color: #172b42; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 36rem; margin: 0 auto; padding: 1.25rem; }
+    h1 { font-size: 1.55rem; }
+    section { background: white; border: 1px solid #c5d8eb; border-radius: .75rem; padding: 1rem; margin: 1rem 0; }
+    h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
+    a { color: #165ea7; }
+    button, input { font: inherit; max-width: 100%; }
+    button { color: white; background: #165ea7; padding: .6rem .8rem; border: 0; border-radius: .4rem; }
+    input { display: block; margin: .5rem 0 .8rem; }
+    button:disabled { opacity: .7; }
+    #abc-transfer-status[data-error="true"] { color: #b42318; }
+  </style>
+  <script src="keep-host.js?v=20261202-restore" defer></script>
+  <script src="abc-records.mjs?v=1" type="module"></script>
+</head>
+<body>
+  <main>
+    <a href="management.html?view=analysis">〈 ABC分析に戻る</a>
+    <h1>ABCの保存記録を移す</h1>
+    <section>
+      <h2>PCで書き出し</h2>
+      <button type="button" id="abc-export">保存記録を書き出す</button>
+    </section>
+    <section>
+      <h2>iPhoneで取り込み</h2>
+      <form id="abc-import">
+        <label for="abc-file">PCから移した保存記録ファイル</label>
+        <input id="abc-file" type="file" accept=".json,application/json" required>
+        <button type="submit">今の記録に追加する</button>
+      </form>
+    </section>
+    <p id="abc-transfer-status" role="status"></p>
+  </main>
+</body>
+</html>
