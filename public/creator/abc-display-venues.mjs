@@ -2,6 +2,7 @@ const storageKey = 'BOATRACE_ABC_DISPLAY_VENUES_V1';
 const venueCode = /^(?:0[1-9]|1\d|2[0-4])$/;
 const valid = venues => Array.isArray(venues) && venues.length <= 24 &&
   venues.every(venue => typeof venue === 'string' && venueCode.test(venue));
+const checked = inputs => Array.from(inputs).filter(input => input.checked).map(input => input.value);
 
 export function bindDisplayVenues(container, render) {
   const inputs = Array.from(container?.querySelectorAll('input') ?? []);
@@ -33,11 +34,24 @@ export function bindDisplayVenues(container, render) {
     try { apply(JSON.parse(event.newValue) ?? []); } catch {}
   });
   container?.addEventListener('change', () => {
-    const venues = inputs.filter(input => input.checked).map(input => input.value);
+    const venues = checked(inputs);
     apply(venues);
     try { localStorage.setItem(storageKey, JSON.stringify(venues)); } catch {}
     channel?.postMessage(venues);
   });
   if (!container) channel?.postMessage('read');
-  return selected;
+
+  function refreshFromCreator() {
+    if (container || window.parent === window) return;
+    const frames = window.parent.frames;
+    for (let index = 0; index < frames.length; index++) {
+      try {
+        const selector = frames[index].document.querySelector('body[data-mode="extract"] #abc-venues');
+        if (!selector?.childElementCount) continue;
+        apply(checked(selector.querySelectorAll('input')));
+        return;
+      } catch {}
+    }
+  }
+  return { selected, refreshFromCreator };
 }
