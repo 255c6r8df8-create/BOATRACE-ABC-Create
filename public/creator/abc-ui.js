@@ -65,12 +65,12 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
     <p id="abc-status" role="status" aria-live="polite"></p>
     <details id="abc-issues" hidden><summary>取得できなかったレース</summary><ul></ul></details>
   </section>
-  ${extractMode ? '' : `<div class="abc-view-switch" role="group" aria-label="表示内容">
+  ${extractMode ? '' : `<div class="abc-view-switch" role="group" aria-label="本日のレースの操作">
     <button id="abc-view-card" type="button" aria-pressed="true" aria-controls="abc-card-panel">開催一覧</button>
     <button id="abc-view-summary" type="button" aria-pressed="false" aria-controls="abc-summary">集計</button>
+    <a id="abc-vote" href="shortcuts://run-shortcut?name=%E6%8A%95%E7%A5%A8" target="_blank" rel="noopener noreferrer">投票</a>
+    <a id="abc-replay" href="https://boatcast.jp/index.html" target="_blank" rel="noopener noreferrer">リプレイ</a>
   </div>
-  <a id="abc-replay" href="https://boatcast.jp/index.html" target="_blank" rel="noopener noreferrer">リプレイ</a>
-  <a id="abc-vote" href="shortcuts://run-shortcut?name=%E6%8A%95%E7%A5%A8" target="_blank" rel="noopener noreferrer">投票</a>
   <section id="abc-card-panel" aria-label="出走表">
     <section id="abc-venue-panel" aria-labelledby="abc-venue-heading">
       <h2 id="abc-venue-heading">開催一覧</h2>
