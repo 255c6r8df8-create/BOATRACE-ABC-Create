@@ -1,5 +1,6 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
+import { bindDisplayVenues } from './abc-display-venues.mjs';
 import { createRecommendations } from './abc-recommendations.js?v=2';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
 import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=resume-race-view';
@@ -227,6 +228,7 @@ if (extractMode) {
     $('abc-venues').append(label);
   });
 }
+const displayVenues = bindDisplayVenues($('abc-venues'), render);
 
 function setIssues(issues) {
   const panel = $('abc-issues');
@@ -280,7 +282,6 @@ function render() {
     raceCards.updateSelections(dateInput.value, day, outcome);
   }
   const group = $('abc-group').value;
-  const displayVenues = new Set(Array.from(document.querySelectorAll('#abc-venues input:checked'), input => input.value));
   const shown = races.filter(row => (!group || row.selection.group === group) &&
     (!displayVenues.size || displayVenues.has(row.venue)));
   const countLabel = rows => {
@@ -897,7 +898,6 @@ if (yodLayout) {
   refreshDateShortcuts();
 }
 $('abc-group').addEventListener('change', render);
-$('abc-venues')?.addEventListener('change', render);
 $('abc-extract')?.addEventListener('click', () => run(extract));
 $('abc-reconcile').addEventListener('click', () => run(date => reconcile(date, !extractMode)));
 channel?.addEventListener('message', event => {
