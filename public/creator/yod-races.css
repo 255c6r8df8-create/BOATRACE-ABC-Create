@@ -89,9 +89,9 @@ body.yod-races {
   font-size: .9rem;
 }
 .yod-races #abc-venue-grid .abc-venue-tile:disabled {
-  background: linear-gradient(#fff,#eaf2fa);
-  border-color: #c5d8eb;
-  color: #536981;
+  background: #dce0e5;
+  border-color: #c5cbd2;
+  color: #465362;
 }
 .yod-races #abc-venue-grid .abc-venue-tile[aria-pressed="true"] { border-color: #165ea7; }
 .yod-races .abc-venue-day, .yod-races .abc-venue-note { font-size: .68rem; line-height: 1.2; }
