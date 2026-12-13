@@ -24,9 +24,11 @@ const seriesMarks = new Map([
 const decisionStyles = new Map([['的中', 'hit'], ['不的中', 'miss'], ['全額返還', 'refund']]);
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const todayJapan = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
-const validEntry = (entry, date, venue, race) =>
+const matchesRace = (entry, date, venue, race) =>
   entry?.date === date && entry.venue === venue && entry.race === race &&
-  entry.source === officialEntry(date, venue, race) && Array.isArray(entry.boats) && entry.boats.length === 6;
+  entry.source === officialEntry(date, venue, race);
+const validEntry = (entry, date, venue, race) =>
+  matchesRace(entry, date, venue, race) && Array.isArray(entry.boats) && entry.boats.length === 6;
 
 function validSchedule(schedule, date) {
   return schedule?.date === date && Array.isArray(schedule.venues) &&
@@ -179,6 +181,9 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       const cancelled = card.cancelled || result?.status === 'cancelled';
       const time = deadlineFor(activeView, card.race);
       card.deadline.textContent = cancelled ? '中止' : '締切 ' + (time || '―');
+      const stage = activeView?.stages.get(card.race) ?? activeView?.entries.get(card.race)?.stage;
+      card.stage.hidden = stage !== '準優勝戦' && stage !== '優勝戦';
+      card.stage.textContent = card.stage.hidden ? '' : stage;
       const decision = selection && !cancelled && result?.status === 'confirmed' ? outcomes.get(key)?.status : '';
       const style = decisionStyles.get(decision);
       card.decision.hidden = !style;
@@ -252,7 +257,9 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     const decision = element('span', 'abc-entry-decision');
     decision.hidden = true;
     const deadline = element('span', 'abc-entry-deadline');
-    heading.append(element('h2', 'abc-entry-number', race + 'R'), deadline, badge, decision);
+    const stage = element('strong', '');
+    stage.hidden = true;
+    heading.append(element('h2', 'abc-entry-number', race + 'R'), deadline, stage, badge, decision);
     card.append(heading);
     const officialResult = yodLayout ? element('section', 'yod-official-result') : null;
     if (officialResult) card.append(officialResult, element('h3', 'yod-roster-title', '出走表'));
@@ -272,7 +279,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     selection.append(title, forms);
     if (!officialResult) selection.append(result);
     card.append(link, selection);
-    cards.set(venue + ':' + race, { node: card, info, race, badge, decision, selection, title, forms, result, deadline, cancelled, officialResult });
+    cards.set(venue + ':' + race, { node: card, info, race, badge, decision, selection, title, forms, result, deadline, stage, cancelled, officialResult });
     return card;
   }
 
@@ -321,13 +328,17 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
 
   async function refreshBatch(view, batch) {
     try {
-      const data = await api('sns-entry', { date: view.date, venue: view.venue, races: batch.join(',') });
+      const data = await api('sns-entry', { date: view.date, venue: view.venue, races: batch.join(','), view: 'cards' });
       if (data.date !== view.date || data.venue !== view.venue || !Array.isArray(data.entries)) {
         throw Error('出走表の日付・場が一致しません。');
       }
       for (const entry of data.entries) {
-        if (batch.includes(entry?.race) && validEntry(entry, view.date, view.venue, entry.race)) {
+        if (!batch.includes(entry?.race) || !matchesRace(entry, view.date, view.venue, entry.race)) continue;
+        if (Array.isArray(entry.boats) && entry.boats.length === 6) {
+          view.stages.delete(entry.race);
           view.entries.set(entry.race, entry);
+        } else if (entry.stage) {
+          view.stages.set(entry.race, entry.stage);
         }
       }
       writeCache(view);
@@ -341,7 +352,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       const entry = view.entries.get(race);
       const deadline = deadlineFor(view, race);
       const ended = deadline && Date.parse(view.date + 'T' + deadline + ':00+09:00') <= Date.now();
-      return !entry || (!ended && view.date >= todayJapan() &&
+      return !entry || !Object.hasOwn(entry, 'stage') || (!ended && view.date >= todayJapan() &&
         Date.now() - (Date.parse(entry.retrievedAt) || 0) > 5 * 60_000);
     });
     if (!unsettled.length) return;
@@ -372,6 +383,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
         wanted: raceNumbers.filter(race => !cancelledFrom || race < cancelledFrom),
         entries: new Map((Array.isArray(saved.entries) ? saved.entries : [])
           .filter(entry => validEntry(entry, date, venue, entry?.race)).map(entry => [entry.race, entry])),
+        stages: new Map(),
         deadlines: saved.deadlines || {},
         timesAt: saved.timesAt || 0,
         failed: new Set(),
