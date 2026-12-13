@@ -1,6 +1,6 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
-import { bindDisplayVenues } from './abc-display-venues.mjs';
+import { bindDisplayVenues } from './abc-display-venues.mjs?v=read-live-selection';
 import { createRecommendations } from './abc-recommendations.js?v=2';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
 import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=resume-race-view';
@@ -205,6 +205,7 @@ if (raceCards) {
     $('abc-card-venue-label').hidden = summary;
     $('abc-summary').hidden = !summary;
     if (summary) {
+      venueDisplay.refreshFromCreator();
       recommendations?.load(dateInput.value, true);
       checkPendingResults();
     }
@@ -228,7 +229,13 @@ if (extractMode) {
     $('abc-venues').append(label);
   });
 }
-const displayVenues = bindDisplayVenues($('abc-venues'), render);
+const venueDisplay = bindDisplayVenues($('abc-venues'), render);
+const displayVenues = venueDisplay.selected;
+if (!extractMode && window.parent !== window && typeof IntersectionObserver === 'function') {
+  new IntersectionObserver(entries => {
+    if (!$('abc-summary').hidden && entries.some(entry => entry.isIntersecting)) venueDisplay.refreshFromCreator();
+  }).observe(document.documentElement);
+}
 
 function setIssues(issues) {
   const panel = $('abc-issues');
