@@ -340,6 +340,23 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     } catch {}
   }
 
+  async function refreshBatch(view, batch) {
+    try {
+      const data = await api('sns-entry', { date: view.date, venue: view.venue, races: batch.join(',') });
+      if (data.date !== view.date || data.venue !== view.venue || !Array.isArray(data.entries)) {
+        throw Error('出走表の日付・場が一致しません。');
+      }
+      for (const entry of data.entries) {
+        if (batch.includes(entry?.race) && validEntry(entry, view.date, view.venue, entry.race)) {
+          view.entries.set(entry.race, entry);
+        }
+      }
+      writeCache(view);
+    } catch {}
+    for (const race of batch) if (!view.entries.has(race)) view.failed.add(race);
+    updateCards(view, batch);
+  }
+
   async function refreshEntries(view) {
     const unsettled = view.wanted.filter(race => {
       const entry = view.entries.get(race);
@@ -355,20 +372,11 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       const priorities = [...selected, ...upcoming(view).map(item => item.race), ...view.wanted];
       const batch = [...new Set(priorities)].filter(race => remaining.has(race)).slice(0, 4);
       for (const race of batch) remaining.delete(race);
-      try {
-        const data = await api('sns-entry', { date: view.date, venue: view.venue, races: batch.join(',') });
-        if (data.date !== view.date || data.venue !== view.venue || !Array.isArray(data.entries)) {
-          throw Error('出走表の日付・場が一致しません。');
-        }
-        for (const entry of data.entries) {
-          if (batch.includes(entry?.race) && validEntry(entry, view.date, view.venue, entry.race)) {
-            view.entries.set(entry.race, entry);
-          }
-        }
-        writeCache(view);
-      } catch {}
-      for (const race of batch) if (!view.entries.has(race)) view.failed.add(race);
-      updateCards(view, batch);
+      if (batch.length > 1 && selected[0] === batch[0] && !view.entries.has(batch[0])) {
+        await Promise.all([refreshBatch(view, batch.slice(0, 1)), refreshBatch(view, batch.slice(1))]);
+      } else {
+        await refreshBatch(view, batch);
+      }
     }
   }
 

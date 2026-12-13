@@ -6,11 +6,34 @@ export { AbcSync } from "./abc-sync";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
+const japanDate = (time: number, days = 0) =>
+  new Date(time + 9 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+
+function sharedSchedule(env: Cloudflare.Env, date: string) {
+  const namespace = env.ABC_SYNC;
+  const target = namespace.get(namespace.idFromName("public-schedule"));
+  return target.fetch("https://abc-sync.internal/official-schedule?date=" + date);
+}
+
 const worker = {
+  scheduled(controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext) {
+    if (!env.ABC_SYNC) return;
+    const time = controller.scheduledTime;
+    const dates = [japanDate(time)];
+    if (new Date(time).getUTCMinutes() % 10 === 0) dates.push(japanDate(time, 1));
+    ctx.waitUntil(Promise.allSettled(dates.map(date => sharedSchedule(env, date))));
+  },
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
     if (path.startsWith("/api/abc-sync/")) return syncRequest(request, env);
     if (path === "/api/schedule" && request.method === "GET") {
+      const date = url.searchParams.get("date");
+      const now = Date.now();
+      if (env.ABC_SYNC && !url.searchParams.has("venue") &&
+          (date === japanDate(now) || date === japanDate(now, 1))) {
+        return sharedSchedule(env, date).catch(() => scheduleResponse(request, task => ctx.waitUntil(task)));
+      }
       return scheduleResponse(request, task => ctx.waitUntil(task));
     }
     if (path === "/api/sns-entry" && request.method === "GET" && env.ABC_SYNC) {

@@ -8,5 +8,6 @@
   "durable_objects": { "bindings": [{ "name": "ABC_SYNC", "class_name": "AbcSync" }] },
   "migrations": [{ "tag": "abc-sync-v1", "new_sqlite_classes": ["AbcSync"] }],
   "rules": [{ "type": "ESModule", "globs": ["**/*.js", "**/*.mjs"] }],
+  "triggers": { "crons": ["* * * * *"] },
   "assets": { "directory": "./dist/client" }
 }
