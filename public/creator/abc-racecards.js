@@ -1,3 +1,5 @@
+import { readHostRaceCache, writeHostRaceCache } from './abc-race-cache.mjs';
+
 const raceNumbers = Array.from({ length: 12 }, (_, index) => index + 1);
 const officialOrigin = 'https://www.boatrace.jp';
 const venueCodes = Array.from({ length: 24 }, (_, index) => String(index + 1).padStart(2, '0'));
@@ -50,13 +52,19 @@ function storeSchedule(schedule) {
   const savedAt = Date.now();
   const retrievedAt = Date.parse(schedule.retrievedAt);
   const stored = { schedule, savedAt: Number.isFinite(retrievedAt) ? Math.min(savedAt, retrievedAt) : savedAt };
-  recentSchedules.delete(schedule.date);
-  recentSchedules.set(schedule.date, stored);
-  if (recentSchedules.size > 6) recentSchedules.delete(recentSchedules.keys().next().value);
+  rememberSchedule(stored);
+  writeHostRaceCache('schedule', schedule.date, undefined, stored);
   try {
     localStorage.setItem(scheduleCachePrefix + schedule.date, JSON.stringify(stored));
   } catch {}
   return stored;
+}
+
+function rememberSchedule(stored) {
+  const { schedule } = stored;
+  recentSchedules.delete(schedule.date);
+  recentSchedules.set(schedule.date, stored);
+  if (recentSchedules.size > 6) recentSchedules.delete(recentSchedules.keys().next().value);
 }
 
 export function getVenueSchedule(api, date) {
@@ -84,10 +92,10 @@ function readCache(date, venue) {
 }
 
 function writeCache(view) {
+  const stored = { entries: [...view.entries.values()], deadlines: view.deadlines, timesAt: view.timesAt, savedAt: Date.now() };
+  writeHostRaceCache('roster', view.date, view.venue, stored);
   try {
-    localStorage.setItem(cachePrefix + view.date + '|' + view.venue, JSON.stringify({
-      entries: [...view.entries.values()], deadlines: view.deadlines, timesAt: view.timesAt, savedAt: Date.now(),
-    }));
+    localStorage.setItem(cachePrefix + view.date + '|' + view.venue, JSON.stringify(stored));
   } catch {}
 }
 
@@ -371,6 +379,24 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     }
   }
 
+  async function restoreVenueCache(view) {
+    if (view.wanted.every(race => view.entries.has(race))) return;
+    const saved = await readHostRaceCache('roster', view.date, view.venue);
+    if (!Array.isArray(saved?.entries)) return;
+    const restored = [];
+    for (const entry of saved.entries) {
+      if (!view.wanted.includes(entry?.race) || view.entries.has(entry.race) ||
+          !validEntry(entry, view.date, view.venue, entry.race)) continue;
+      view.entries.set(entry.race, entry);
+      restored.push(entry.race);
+    }
+    if (saved.timesAt > view.timesAt) {
+      view.deadlines = { ...view.deadlines, ...saved.deadlines };
+      view.timesAt = saved.timesAt;
+    }
+    if (restored.length) updateCards(view, restored);
+  }
+
   function loadVenue() {
     const venue = selectedVenue;
     const cancelledFrom = schedule.statuses.find(row => row.venue === venue)?.cancelledFrom;
@@ -390,6 +416,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
         loading: false,
       };
       cache.set(venue, view);
+      if (view.entries.size) writeHostRaceCache('roster', date, venue, saved);
     }
     activeView = view;
     if (!view.loading) view.failed.clear();
@@ -400,8 +427,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     if (view.loading) return;
 
     view.loading = true;
-    view.timesRequest ??= refreshTimes(view).finally(() => { view.timesRequest = undefined; });
-    void readSharedEntries(view).then(() => {
+    void restoreVenueCache(view).then(async () => {
+      if (activeView !== view) return;
+      view.timesRequest ??= refreshTimes(view).finally(() => { view.timesRequest = undefined; });
+      await readSharedEntries(view);
       if (activeView === view) return refreshEntries(view);
     }).finally(() => {
       view.loading = false;
@@ -446,6 +475,16 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     if (!schedule) venueStatus.textContent = '開催情報を確認中…';
     venueRetry.hidden = true;
     try {
+      if (!schedule) {
+        const saved = await readHostRaceCache('schedule', day);
+        if (scheduleRequest !== request) return;
+        if (saved && validSchedule(saved.schedule, day)) {
+          rememberSchedule(saved);
+          scheduleCheckedAt = saved.savedAt;
+          showSchedule(saved.schedule);
+          venueStatus.textContent = saved.schedule.venues.length ? '' : 'この日の開催場はありません。';
+        }
+      }
       const { schedule: response, savedAt } = await getVenueSchedule(api, day);
       if (scheduleRequest !== request) return;
       scheduleCheckedAt = savedAt;
@@ -492,8 +531,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       return;
     }
     const saved = readSchedule(date);
-    if (saved) showSchedule(saved.schedule);
-    else venueGrid.replaceChildren(...venueCodes.map(venueTile));
+    if (saved) {
+      showSchedule(saved.schedule);
+      writeHostRaceCache('schedule', date, undefined, saved);
+    } else venueGrid.replaceChildren(...venueCodes.map(venueTile));
     void loadSchedule();
   }
 
