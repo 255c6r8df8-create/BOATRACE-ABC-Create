@@ -1,25 +1,14 @@
 import { venueName } from './abc-management.mjs?v=abc-recommendations';
+import { recommendationPrefix as prefix, selectedRaces } from './abc-recommendations-store.mjs?v=1';
 
 const worker = 'https://boatrace-abc-create.255c6r8df8.workers.dev';
 const type = 'ABC_RECOMMENDATIONS_V1';
-const prefix = 'BOAT_LAB_RECOMMENDATION_V1|';
 const datePattern = /^20\d\d-\d\d-\d\d$/;
 const racePattern = /^(0[1-9]|1\d|2[0-4]):([1-9]|1[0-2])$/;
 const panel = document.getElementById('recommendations-panel');
 const list = document.getElementById('recommendations-list');
 const status = document.getElementById('recommendations-status');
 let revision = 0;
-
-function selectedRaces() {
-  const races = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const name = localStorage.key(i);
-    if (!name?.startsWith(prefix) || localStorage.getItem(name) !== '1') continue;
-    const [date, key] = name.slice(prefix.length).split('|');
-    if (datePattern.test(date) && racePattern.test(key)) races.push({ date, key });
-  }
-  return races;
-}
 
 function setChecked(date, key, checked) {
   const name = prefix + date + '|' + key;
