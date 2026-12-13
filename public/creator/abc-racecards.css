@@ -39,6 +39,21 @@
 }
 .abc-view-switch button { margin: 0; padding: .4rem; border: 0; background: transparent; }
 .abc-view-switch button[aria-pressed="true"] { background: var(--accent); color: #fff; border: 0; }
+#abc-replay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-height: 44px;
+  margin: 0 0 .35rem auto;
+  padding: 0 .85rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+}
 #abc-card-status:empty { display: none; }
 #abc-card-status { margin: 0 0 .6rem; color: var(--subtle); }
 #abc-card-retry { margin: 0 0 .7rem; }
