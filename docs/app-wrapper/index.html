@@ -56,6 +56,7 @@ body.yod-screen .nav-item span{min-height:27px;font-size:11px;font-weight:800;li
 body.yod-screen .app{height:100dvh}
 @media(min-width:600px){body.yod-screen{padding:0}.yod-screen .app{min-height:0}}
 </style>
+<link rel="stylesheet" href="abc-recommendations.css?v=table">
 </head>
 <body>
 <div class="app">
@@ -122,7 +123,8 @@ body.yod-screen .app{height:100dvh}
 </dialog>
 <script type="module" src="abc-sync.mjs?v=change-device"></script>
 <script src="keep-host.js?v=20261202-restore"></script>
-<script type="module" src="abc-recommendations.mjs?v=1"></script>
+<script src="management-daily.js?v=20261129"></script>
+<script type="module" src="abc-recommendations.mjs?v=table"></script>
 <script type="application/json" id="app-items">[{"id":1,"name":"レース選択","nav":"レース\n選択","caption":"対象のレースを選ぶ"},{"id":2,"name":"本日のレース","nav":"本日の\nレース","caption":"本日の一覧・結果を確認"},{"id":6,"name":"本日のおすすめレース","nav":"おすすめ","caption":"おすすめレースのページへ"},{"id":3,"name":"管理","nav":"管理","caption":"日別集計・保存データを管理"},{"id":4,"name":"分析","nav":"分析","caption":"記録をまとめて分析"},{"id":7,"name":"関連サイト","nav":"関連\nサイト","caption":"関連サイトのページへ"},{"id":5,"name":"SNS作成 素材","nav":"SNS作成\n素材","caption":"SNS作成・素材の画面へ"}]</script>
 <script>
 // 一覧作成は初回選択時に読み込み、タブ移動では再読み込みしない。

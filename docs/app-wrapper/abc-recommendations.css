@@ -1,0 +1,30 @@
+#recommendations-panel { padding: 6px; }
+#recommendations-status:empty { display: none; }
+#recommendations-panel .recommendation-day {
+  margin: 0 0 .85rem;
+  padding: clamp(.75rem, 3vw, 1.25rem);
+  border: 1px solid #c7d3dc;
+  border-radius: .85rem;
+  background: #fff;
+  color: #132942;
+}
+#recommendations-panel h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
+#recommendations-panel .abc-table-wrap { overflow-x: auto; }
+#recommendations-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: .92rem;
+}
+#recommendations-panel :is(th, td) {
+  padding: .6rem .45rem;
+  border: 1px solid #d5dee5;
+  white-space: nowrap;
+  text-align: left;
+}
+#recommendations-panel th { color: #132942; background: #e7eef3; }
+#recommendations-panel td:first-child { text-align: center; }
+#recommendations-panel input { width: 1.1rem; height: 1.1rem; margin: 0; vertical-align: middle; accent-color: #00796e; }
+#recommendations-panel .abc-forms { min-width: 8rem; white-space: normal; }
+#recommendations-panel a { color: #00796e; }
+#recommendations-panel .abc-hit { color: #b42318; font-weight: 700; }

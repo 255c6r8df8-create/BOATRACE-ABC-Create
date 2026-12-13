@@ -27,8 +27,8 @@ export function createRecommendations(render, status) {
   const loading = new Set();
   const writing = new Set();
 
-  function load(date) {
-    if (!datePattern.test(date) || dates.has(date) || loading.has(date)) return;
+  function load(date, refresh = false) {
+    if (!datePattern.test(date) || (!refresh && dates.has(date)) || loading.has(date)) return;
     loading.add(date);
     void request('read', { date }).then(keys => {
       dates.set(date, new Set(keys));

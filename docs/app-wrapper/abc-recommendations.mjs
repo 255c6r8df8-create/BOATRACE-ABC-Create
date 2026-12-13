@@ -21,25 +21,79 @@ function selectedRaces() {
   return races;
 }
 
-function raceCard(date, key, entry) {
+function setChecked(date, key, checked) {
+  const name = prefix + date + '|' + key;
+  if (checked) localStorage.setItem(name, '1');
+  else localStorage.removeItem(name);
+}
+
+const columns = ['おすすめ', '締切', '場・R', 'パターン', '照合', '結果', '配当', '買い目（艇番）'];
+
+function raceRow(table, { date, key, entry, result }) {
   const [venue, race] = key.split(':');
-  const card = document.createElement('a');
-  card.className = 'management-link';
-  card.href = 'https://www.boatrace.jp/owpc/pc/race/racelist?' +
+  const name = venueName(venue) + race + 'R';
+  const row = table.insertRow();
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = true;
+  input.setAttribute('aria-label', name + 'をおすすめに表示');
+  input.addEventListener('change', () => {
+    try {
+      setChecked(date, key, input.checked);
+      void render();
+    } catch {
+      input.checked = true;
+      status.textContent = 'おすすめを更新できませんでした。';
+    }
+  });
+  row.insertCell().append(input);
+  row.insertCell().textContent = entry?.deadline || '―';
+  const link = document.createElement('a');
+  link.href = 'https://www.boatrace.jp/owpc/pc/race/racelist?' +
     new URLSearchParams({ rno: race, jcd: venue, hd: date.replaceAll('-', '') });
-  card.target = '_blank';
-  card.rel = 'noopener noreferrer';
-  const title = document.createElement('strong');
-  title.textContent = venueName(venue) + race + 'R';
-  const schedule = document.createElement('span');
-  schedule.textContent = date.replaceAll('-', '/') + (entry?.deadline ? '　締切 ' + entry.deadline : '');
-  card.append(title, schedule);
-  if (entry?.selection) {
-    const bets = document.createElement('span');
-    bets.textContent = entry.selection.group + entry.selection.pattern + '　買い目 ' + entry.selection.forms.join(' ／ ');
-    card.append(bets);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = name;
+  row.insertCell().append(link);
+  const selection = entry?.selection;
+  const confirmed = result?.status === 'confirmed';
+  const decision = result?.status === 'cancelled' ? '中止' : selection ?
+    globalThis.ABCDaily.calculate(
+      { [key]: selection.tickets.map(bet => ({ bet, amount: 100 })) },
+      result ? { [key]: result } : {}
+    ).rows[0]?.status ?? '―' : '―';
+  row.insertCell().textContent = selection?.pattern ?? '―';
+  const outcome = row.insertCell();
+  outcome.textContent = decision;
+  if (decision === '的中') outcome.className = 'abc-hit';
+  row.insertCell().textContent = confirmed ? result.order.join('-') : '―';
+  row.insertCell().textContent = confirmed ? result.payout.toLocaleString('ja-JP') + '円' : '―';
+  const bets = row.insertCell();
+  bets.className = 'abc-forms';
+  bets.textContent = selection ? selection.forms.join(' ／ ') + '（' + selection.tickets.length + '点）' : '―';
+}
+
+function raceTable(date, entries) {
+  const section = document.createElement('section');
+  section.className = 'recommendation-day';
+  const heading = document.createElement('h3');
+  heading.textContent = date.replaceAll('-', '/');
+  const table = document.createElement('table');
+  table.className = 'abc-race-table';
+  const header = table.createTHead().insertRow();
+  for (const title of columns) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = title;
+    header.append(cell);
   }
-  return card;
+  const body = table.createTBody();
+  for (const entry of entries) raceRow(body, entry);
+  const scroll = document.createElement('div');
+  scroll.className = 'abc-table-wrap';
+  scroll.append(table);
+  section.append(heading, scroll);
+  return section;
 }
 
 async function render() {
@@ -50,12 +104,19 @@ async function render() {
     const dates = [...new Set(marks.map(mark => mark.date))];
     const days = new Map(await Promise.all(dates.map(async date => [date, await window.abcDailySyncStorage.read(date)])));
     if (current !== revision) return;
-    const entries = marks.map(({ date, key }) => ({ date, key, entry: days.get(date)?.entries[key] }));
-    entries.sort((a, b) => b.date.localeCompare(a.date) ||
-      (a.entry?.deadline || '99:99').localeCompare(b.entry?.deadline || '99:99') ||
-      a.key.localeCompare(b.key, 'ja', { numeric: true }));
-    list.replaceChildren(...entries.map(({ date, key, entry }) => raceCard(date, key, entry)));
-    status.textContent = entries.length ? '' : 'チェックしたレースはありません。';
+    const byDate = new Map(dates.sort().map(date => [date, []]));
+    for (const { date, key } of marks) {
+      const saved = days.get(date);
+      byDate.get(date).push({ date, key, entry: saved?.entries[key], result: saved?.results[key] });
+    }
+    const tables = [];
+    for (const [date, entries] of byDate) {
+      entries.sort((a, b) => (a.entry?.deadline || '99:99').localeCompare(b.entry?.deadline || '99:99') ||
+        a.key.localeCompare(b.key, 'ja', { numeric: true }));
+      tables.push(raceTable(date, entries));
+    }
+    list.replaceChildren(...tables);
+    status.textContent = marks.length ? '' : 'チェックしたレースはありません。';
   } catch {
     if (current === revision) status.textContent = 'おすすめを読み込めませんでした。';
   }
@@ -77,9 +138,7 @@ window.addEventListener('message', event => {
       reply({ ok: false });
       return;
     }
-    const name = prefix + date + '|' + key;
-    if (checked) localStorage.setItem(name, '1');
-    else localStorage.removeItem(name);
+    setChecked(date, key, checked);
     reply({ ok: true });
     void render();
   } catch {
