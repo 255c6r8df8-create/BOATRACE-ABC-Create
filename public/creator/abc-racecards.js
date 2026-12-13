@@ -116,7 +116,7 @@ function element(tag, className, text) {
   return node;
 }
 
-export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus, venueRetry, raceContent, status, retry, list, nextRace, raceChooser, api, venueName, table }) {
+export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus, venueRetry, raceContent, status, retry, list, nextRace, yodLayout, api, venueName, table }) {
   let date = '';
   let schedule;
   let selectedVenue;
@@ -159,28 +159,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     nextRace.dataset.race = next.race;
   }
 
-  let shownRace = '1';
-  function showRace(race) {
-    if (!raceChooser) return;
-    shownRace = String(race);
-    for (const button of raceChooser.children) {
-      button.setAttribute('aria-pressed', String(button.dataset.race === shownRace));
-    }
-    for (const card of cards.values()) card.node.hidden = shownRace !== 'all' && String(card.race) !== shownRace;
-  }
-
-  if (raceChooser) {
-    for (const race of ['all', ...raceNumbers]) {
-      const button = element('button', '', race === 'all' ? '全12R' : race + 'R');
-      button.type = 'button';
-      button.dataset.race = String(race);
-      button.addEventListener('click', () => showRace(race));
-      raceChooser.append(button);
-    }
-  }
-
   nextRace.addEventListener('click', () => {
-    showRace(nextRace.dataset.race);
     const card = cards.get(selectedVenue + ':' + nextRace.dataset.race)?.node;
     card?.scrollIntoView({ block: 'start' });
   });
@@ -275,7 +254,7 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     const deadline = element('span', 'abc-entry-deadline');
     heading.append(element('h2', 'abc-entry-number', race + 'R'), deadline, badge, decision);
     card.append(heading);
-    const officialResult = raceChooser ? element('section', 'yod-official-result') : null;
+    const officialResult = yodLayout ? element('section', 'yod-official-result') : null;
     if (officialResult) card.append(officialResult, element('h3', 'yod-roster-title', '出走表'));
 
     const info = element('div', 'abc-entry-info');
@@ -367,16 +346,17 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
     });
     if (!unsettled.length) return;
     const remaining = new Set(unsettled);
+    let firstBatch = true;
     while (activeView === view && remaining.size) {
-      const selected = raceChooser && shownRace !== 'all' ? [Number(shownRace)] : [];
-      const priorities = [...selected, ...upcoming(view).map(item => item.race), ...view.wanted];
+      const priorities = [...upcoming(view).map(item => item.race), ...view.wanted];
       const batch = [...new Set(priorities)].filter(race => remaining.has(race)).slice(0, 4);
       for (const race of batch) remaining.delete(race);
-      if (batch.length > 1 && selected[0] === batch[0] && !view.entries.has(batch[0])) {
+      if (yodLayout && firstBatch && batch.length > 1 && !view.entries.has(batch[0])) {
         await Promise.all([refreshBatch(view, batch.slice(0, 1)), refreshBatch(view, batch.slice(1))]);
       } else {
         await refreshBatch(view, batch);
       }
+      firstBatch = false;
     }
   }
 
@@ -399,12 +379,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
       };
       cache.set(venue, view);
     }
-    const previousView = activeView;
     activeView = view;
     if (!view.loading) view.failed.clear();
     cards.clear();
     list.replaceChildren(...raceNumbers.map(race => raceCard(view, race)));
-    if (raceChooser) showRace(previousView === view ? shownRace : upcoming(view)[0]?.race ?? 1);
     setMessage(view.wanted.some(race => !view.entries.has(race)) ? '出走表を取得中…' : '');
     updateSelections(snapshotDate, snapshot);
     if (view.loading) return;
@@ -522,8 +500,8 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
   }
 
   function venueTile(venue) {
-    const tile = element('button', 'abc-venue-tile', raceChooser ? undefined : venueName(venue));
-    if (raceChooser) tile.append(element('span', 'yod-venue-name', venueName(venue)));
+    const tile = element('button', 'abc-venue-tile', yodLayout ? undefined : venueName(venue));
+    if (yodLayout) tile.append(element('span', 'yod-venue-name', venueName(venue)));
     tile.type = 'button';
     tile.dataset.venue = venue;
     tile.setAttribute('aria-pressed', String(venue === selectedVenue));
@@ -547,10 +525,10 @@ export function mountRaceCards({ venueButton, venuePanel, venueGrid, venueStatus
         icon.title = label;
         badges.append(icon);
       }
-      const meta = raceChooser ? element('span', 'yod-venue-meta') : tile;
+      const meta = yodLayout ? element('span', 'yod-venue-meta') : tile;
       if (badges.childElementCount) meta.append(badges);
       if (meeting?.meetingDay) meta.append(element('span', 'abc-venue-day', meeting.meetingDay));
-      if (raceChooser && meta.childElementCount) tile.append(meta);
+      if (yodLayout && meta.childElementCount) tile.append(meta);
       if (cancellation) {
         tile.append(element('span', 'abc-venue-note', cancellation === 1 ? '開催中止' : cancellation + 'R以降中止'));
       }
