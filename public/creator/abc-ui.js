@@ -263,7 +263,7 @@ function render() {
     .sort((a, b) => (a.deadline || '99:99').localeCompare(b.deadline || '99:99') ||
       a.venue.localeCompare(b.venue) || a.race - b.race);
   if ($('abc-extract')) $('abc-extract').disabled = busy || loading;
-  $('abc-reconcile').disabled = busy || loading || !races.length;
+  $('abc-reconcile').disabled = busy || loading || (extractMode && !races.length);
   dateInput.disabled = busy;
   const cancelled = row => day.results[raceKey(row.venue, row.race)]?.status === 'cancelled';
   const active = races.filter(row => !cancelled(row));
@@ -762,15 +762,24 @@ function validResult(result) {
     result.refunds.every(boat => Number.isInteger(boat) && boat >= 1 && boat <= 6 && !result.order.includes(boat));
 }
 
-async function reconcile(date) {
-  const rows = Object.values(day.entries).filter(row => row.selection);
-  if (!rows.length) return;
+async function reconcile(date, allRaces = false) {
+  let rows = Object.values(day.entries).filter(row => row.selection);
+  if (!allRaces && !rows.length) return;
   note('公式結果一覧と払戻を取得中');
   checkedDates.add(date);
-  const races = rows.map(row => raceKey(row.venue, row.race)).join(',');
-  const summary = await api('abc-results', { date, races });
+  const params = { date };
+  if (!allRaces) params.races = rows.map(row => raceKey(row.venue, row.race)).join(',');
+  const summary = await api('abc-results', params);
   if (summary.date !== date || !summary.regular || !summary.details ||
       !Number.isFinite(Date.parse(summary.retrievedAt))) throw Error('公式払戻一覧を確認できません。');
+  if (allRaces) {
+    const published = { ...summary.details, ...summary.regular, ...summary.cancelled };
+    rows = Object.entries(published).flatMap(([key, row]) => {
+      const { venue, race } = row ?? {};
+      return venueName(venue) && Number.isInteger(race) && race >= 1 && race <= 12 && key === raceKey(venue, race)
+        ? [{ venue, race }] : [];
+    });
+  }
   const updates = {};
   const pendingDetails = [];
   const issues = (summary.unavailableVenues || []).map(venue => venueName(venue) + '：公式結果一覧を確認できませんでした。');
@@ -814,8 +823,12 @@ async function reconcile(date) {
   if (Object.keys(detailUpdates).length) warning = await save(date, { results: detailUpdates }) || warning;
   const confirmed = rows.filter(row => day.results[raceKey(row.venue, row.race)]?.status === 'confirmed').length;
   const cancelled = rows.filter(row => day.results[raceKey(row.venue, row.race)]?.status === 'cancelled').length;
-  note('照合済 ' + confirmed + 'R ／ 中止 ' + cancelled + 'R ／ 結果待ち・未確定 ' + (rows.length - confirmed - cancelled) + 'R' +
-    (issues.length ? ' ／ 確認できなかった項目 ' + issues.length + '件' : '') + warning);
+  const unresolved = rows.length - confirmed - cancelled;
+  let resultStatus = (allRaces ? '公式結果 ' : '照合済 ') + confirmed + 'R ／ 中止 ' + cancelled + 'R';
+  if (!allRaces) resultStatus += ' ／ 結果待ち・未確定 ' + unresolved + 'R';
+  else if (unresolved) resultStatus += ' ／ 詳細未確認 ' + unresolved + 'R';
+  else if (!rows.length) resultStatus = '公式発表済みの結果はまだありません。';
+  note(resultStatus + (issues.length ? ' ／ 確認できなかった項目 ' + issues.length + '件' : '') + warning);
   setIssues(issues);
 }
 
@@ -878,7 +891,7 @@ if (yodLayout) {
 }
 $('abc-group').addEventListener('change', render);
 $('abc-extract')?.addEventListener('click', () => run(extract));
-$('abc-reconcile').addEventListener('click', () => run(reconcile));
+$('abc-reconcile').addEventListener('click', () => run(date => reconcile(date, !extractMode)));
 channel?.addEventListener('message', event => {
   if (!busy && event.data === dateInput.value) void loadDate(true);
 });
