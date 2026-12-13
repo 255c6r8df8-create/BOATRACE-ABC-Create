@@ -29,7 +29,8 @@
 
 .abc-view-switch {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: .25rem;
   padding: .2rem;
   margin: 0 0 .75rem;
@@ -37,24 +38,15 @@
   border: 1px solid var(--line);
   border-radius: .65rem;
 }
-.abc-view-switch button { margin: 0; padding: .4rem; border: 0; background: transparent; }
+.abc-view-switch :is(button, a) { margin: 0; padding: .4rem; border: 0; background: transparent; }
 .abc-view-switch button[aria-pressed="true"] { background: var(--accent); color: #fff; border: 0; }
-#abc-replay,
-#abc-vote {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: max-content;
-  min-height: 44px;
-  margin: 0 0 .35rem auto;
-  padding: 0 .85rem;
-  border: 1px solid var(--line);
-  border-radius: .5rem;
-  background: var(--surface);
-  color: var(--accent);
+.abc-view-switch a {
+  display: grid;
+  place-items: center;
   font-weight: 700;
   text-decoration: none;
 }
+.abc-view-switch a:focus-visible { outline: 3px solid var(--accent); }
 #abc-card-status:empty { display: none; }
 #abc-card-status { margin: 0 0 .6rem; color: var(--subtle); }
 #abc-card-retry { margin: 0 0 .7rem; }
