@@ -4,54 +4,70 @@ const valid = venues => Array.isArray(venues) && venues.length <= 24 &&
   venues.every(venue => typeof venue === 'string' && venueCode.test(venue));
 const checked = inputs => Array.from(inputs).filter(input => input.checked).map(input => input.value);
 
+function creatorSelection() {
+  if (window.parent === window) return null;
+  const frames = window.parent.frames;
+  for (let index = 0; index < frames.length; index++) {
+    try {
+      const selector = frames[index].document.querySelector('body[data-mode="extract"] #abc-venues');
+      if (selector?.childElementCount) return checked(selector.querySelectorAll('input'));
+    } catch {}
+  }
+  return null;
+}
+
 export function bindDisplayVenues(container, render) {
   const inputs = Array.from(container?.querySelectorAll('input') ?? []);
   const selected = new Set();
-  const reflect = () => {
-    for (const input of inputs) input.checked = selected.has(input.value);
-  };
-  const apply = venues => {
-    if (!valid(venues) || venues.length === selected.size && venues.every(venue => selected.has(venue))) return;
+  let readCreator = false;
+  const replace = venues => {
+    if (!valid(venues) || (venues.length === selected.size && venues.every(venue => selected.has(venue)))) return false;
     selected.clear();
     for (const venue of venues) selected.add(venue);
-    reflect();
-    render();
+    return true;
   };
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (valid(saved)) for (const venue of saved) selected.add(venue);
+    replace(JSON.parse(localStorage.getItem(storageKey)));
   } catch {}
-  reflect();
+  for (const input of inputs) input.checked = selected.has(input.value);
+
+  function refreshSelection(fallback) {
+    if (container) return false;
+    const live = creatorSelection();
+    if (valid(live)) {
+      readCreator = true;
+      return replace(live);
+    }
+    return !readCreator && replace(fallback);
+  }
 
   let channel;
   try { channel = new BroadcastChannel(storageKey); } catch {}
   channel?.addEventListener('message', event => {
-    if (event.data === 'read' && container) channel.postMessage([...selected]);
-    else apply(event.data);
+    if (event.data === 'read' && container) channel.postMessage(checked(inputs));
+    else if (refreshSelection(event.data)) render();
   });
   window.addEventListener('storage', event => {
     if (event.key !== storageKey) return;
-    try { apply(JSON.parse(event.newValue) ?? []); } catch {}
+    try {
+      if (refreshSelection(JSON.parse(event.newValue) ?? [])) render();
+    } catch {}
   });
   container?.addEventListener('change', () => {
     const venues = checked(inputs);
-    apply(venues);
+    if (replace(venues)) render();
     try { localStorage.setItem(storageKey, JSON.stringify(venues)); } catch {}
     channel?.postMessage(venues);
   });
   if (!container) channel?.postMessage('read');
 
-  function refreshFromCreator() {
-    if (container || window.parent === window) return;
-    const frames = window.parent.frames;
-    for (let index = 0; index < frames.length; index++) {
-      try {
-        const selector = frames[index].document.querySelector('body[data-mode="extract"] #abc-venues');
-        if (!selector?.childElementCount) continue;
-        apply(checked(selector.querySelectorAll('input')));
-        return;
-      } catch {}
-    }
-  }
-  return { selected, refreshFromCreator };
+  return {
+    current() {
+      refreshSelection();
+      return selected;
+    },
+    refreshFromCreator() {
+      if (refreshSelection()) render();
+    },
+  };
 }
