@@ -1,6 +1,6 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
-import { bindDisplayVenues } from './abc-display-venues.mjs?v=read-live-selection';
+import { bindDisplayVenues } from './abc-display-venues.mjs?v=prefer-current-venues';
 import { createRecommendations } from './abc-recommendations.js?v=2';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
 import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=resume-race-view';
@@ -230,7 +230,6 @@ if (extractMode) {
   });
 }
 const venueDisplay = bindDisplayVenues($('abc-venues'), render);
-const displayVenues = venueDisplay.selected;
 if (!extractMode && window.parent !== window && typeof IntersectionObserver === 'function') {
   new IntersectionObserver(entries => {
     if (!$('abc-summary').hidden && entries.some(entry => entry.isIntersecting)) venueDisplay.refreshFromCreator();
@@ -289,6 +288,7 @@ function render() {
     raceCards.updateSelections(dateInput.value, day, outcome);
   }
   const group = $('abc-group').value;
+  const displayVenues = venueDisplay.current();
   const shown = races.filter(row => (!group || row.selection.group === group) &&
     (!displayVenues.size || displayVenues.has(row.venue)));
   const countLabel = rows => {
