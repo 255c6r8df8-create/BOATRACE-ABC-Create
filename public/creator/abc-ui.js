@@ -293,8 +293,9 @@ function render() {
   const displayStatus = $('abc-display-venues-status');
   displayStatus.textContent = venueDisplay.status();
   displayStatus.hidden = !displayStatus.textContent;
-  const shown = races.filter(row => (!group || row.selection.group === group) &&
-    (!displayVenues?.size || displayVenues.has(row.venue)));
+  const shown = displayVenues ? races.filter(row => (!group || row.selection.group === group) &&
+    (!displayVenues.size || displayVenues.has(row.venue))) : [];
+  const dailyActive = extractMode ? active : shown.filter(row => !cancelled(row));
   const countLabel = rows => {
     const cancelledCount = rows.filter(cancelled).length;
     return (rows.length - cancelledCount) + 'R' + (cancelledCount ? '（中止 ' + cancelledCount + 'R）' : '');
@@ -352,7 +353,7 @@ function render() {
   function dailyTotals() {
     return table(['区分', '抽出', '照合済', '的中', '的中率', '的中時回収率', '的中払戻', '返還'],
       Object.entries(groups).map(([key, label]) => {
-        const selected = active.filter(row => row.selection.group === key).map(row => outcome.get(raceKey(row.venue, row.race)));
+        const selected = dailyActive.filter(row => row.selection.group === key).map(row => outcome.get(raceKey(row.venue, row.race)));
         const settled = selected.filter(row => row.status !== '未確定');
         const decided = settled.filter(row => row.active > 0);
         const hits = decided.filter(row => row.hit);
@@ -366,12 +367,13 @@ function render() {
   }
   if (!extractMode) {
     const date = dateInput.value;
-    $('abc-finish-summary').hidden = !date || date < firstDate;
-    const records = races.map(row => ({ date, row, result: day.results[raceKey(row.venue, row.race)] }));
+    $('abc-finish-summary').hidden = !displayVenues || !date || date < firstDate;
+    const records = shown.map(row => ({ date, row, result: day.results[raceKey(row.venue, row.race)] }));
     const rates = table(finishRateColumns, finishRateRows(records));
     rates.className = 'abc-finish-table';
     $('abc-finish-table').replaceChildren(rates);
   }
+  $('category-totals').hidden = !extractMode && !displayVenues;
   $('abc-daily-totals').replaceChildren(dailyTotals());
 }
 
