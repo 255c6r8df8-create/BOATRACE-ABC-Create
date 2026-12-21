@@ -3,6 +3,69 @@ const venueCode = /^(?:0[1-9]|1\d|2[0-4])$/;
 const valid = venues => Array.isArray(venues) && venues.length <= 24 &&
   venues.every(venue => typeof venue === 'string' && venueCode.test(venue));
 const checked = inputs => Array.from(inputs).filter(input => input.checked).map(input => input.value);
+const hostOrigin = 'https://boatrace-abc-app.pages.dev';
+const hostType = 'ABC_DISPLAY_VENUES_HOST_V1';
+
+function bindHostedVenues(container, render) {
+  const inputs = Array.from(container?.querySelectorAll('input') ?? []);
+  let selected = null;
+  let revision = -1;
+  let waitingForSave;
+  let notice = '表示場の指定を確認中…';
+  let legacy;
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (valid(saved)) legacy = saved;
+  } catch {}
+  for (const input of inputs) input.disabled = true;
+
+  const send = (action, venues, requestId) =>
+    window.parent.postMessage({ type: hostType, action, venues, requestId }, hostOrigin);
+  const refresh = () => send('read');
+  function save(action, venues) {
+    waitingForSave = crypto.randomUUID();
+    send(action, venues, waitingForSave);
+  }
+
+  window.addEventListener('message', event => {
+    const message = event.data;
+    if (event.source !== window.parent || event.origin !== hostOrigin || message?.type !== hostType) return;
+    if (waitingForSave && message.requestId !== waitingForSave) return;
+    if (message.unavailable) {
+      waitingForSave = undefined;
+      notice = '表示場の指定をアプリ本体に保存または読み込みできませんでした。';
+      render();
+      return;
+    }
+    if (!Number.isSafeInteger(message.revision) || message.revision < revision ||
+        (message.venues !== null && !valid(message.venues))) return;
+    if (message.revision === revision && selected && !waitingForSave && !notice) return;
+    waitingForSave = undefined;
+    revision = message.revision;
+    selected = new Set(message.venues ?? legacy ?? []);
+    notice = '';
+    for (const input of inputs) {
+      input.checked = selected.has(input.value);
+      input.disabled = false;
+    }
+    if (message.venues === null && container && legacy) save('seed', legacy);
+    render();
+  });
+  container?.addEventListener('change', () => {
+    const venues = checked(inputs);
+    selected = new Set(venues);
+    save('write', venues);
+    render();
+  });
+  refresh();
+  // The iframe can load before its host's deferred script runs.
+  setTimeout(() => { if (revision < 0) refresh(); }, 400);
+  return {
+    current: () => selected,
+    refreshFromCreator: refresh,
+    status: () => notice,
+  };
+}
 
 function creatorSelection() {
   if (window.parent === window) return null;
@@ -17,6 +80,9 @@ function creatorSelection() {
 }
 
 export function bindDisplayVenues(container, render) {
+  if (window.parent !== window && new URL(location.href).searchParams.get('venue_filter_host') === '1') {
+    return bindHostedVenues(container, render);
+  }
   const inputs = Array.from(container?.querySelectorAll('input') ?? []);
   const selected = new Set();
   let readCreator = false;
@@ -69,5 +135,6 @@ export function bindDisplayVenues(container, render) {
     refreshFromCreator() {
       if (refreshSelection()) render();
     },
+    status: () => '',
   };
 }
