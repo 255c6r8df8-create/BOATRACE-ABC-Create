@@ -1,6 +1,6 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
-import { bindDisplayVenues } from './abc-display-venues.mjs?v=remember-display-venues';
+import { bindDisplayVenues } from './abc-display-venues.mjs?v=live-preferred-display-venues';
 import { createRecommendations } from './abc-recommendations.js?v=2';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
 import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=resume-race-view';
