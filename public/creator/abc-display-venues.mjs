@@ -21,7 +21,6 @@ function bindHostedVenues(container, render) {
 
   const send = (action, venues, requestId) =>
     window.parent.postMessage({ type: hostType, action, venues, requestId }, hostOrigin);
-  const refresh = () => send('read');
   function save(action, venues) {
     waitingForSave = crypto.randomUUID();
     send(action, venues, waitingForSave);
@@ -57,12 +56,18 @@ function bindHostedVenues(container, render) {
     save('write', venues);
     render();
   });
-  refresh();
+  send('read');
   // The iframe can load before its host's deferred script runs.
-  setTimeout(() => { if (revision < 0) refresh(); }, 400);
+  setTimeout(() => { if (revision < 0) send('read'); }, 400);
   return {
-    current: () => selected,
-    refreshFromCreator: refresh,
+    current() {
+      const live = container ? null : creatorSelection();
+      return live === null ? selected : new Set(live);
+    },
+    refreshFromCreator() {
+      send('read');
+      if (!container && creatorSelection() !== null) render();
+    },
     status: () => notice,
   };
 }
@@ -73,14 +78,16 @@ function creatorSelection() {
   for (let index = 0; index < frames.length; index++) {
     try {
       const selector = frames[index].document.querySelector('body[data-mode="extract"] #abc-venues');
-      if (selector?.childElementCount) return checked(selector.querySelectorAll('input'));
+      const inputs = Array.from(selector?.querySelectorAll('input') ?? []);
+      if (inputs.some(input => !input.disabled)) return checked(inputs);
     } catch {}
   }
   return null;
 }
 
 export function bindDisplayVenues(container, render) {
-  if (window.parent !== window && new URL(location.href).searchParams.get('venue_filter_host') === '1') {
+  if (document.getElementById('abc-display-venues-status') && window.parent !== window &&
+      new URL(location.href).searchParams.get('venue_filter_host') === '1') {
     return bindHostedVenues(container, render);
   }
   const inputs = Array.from(container?.querySelectorAll('input') ?? []);
