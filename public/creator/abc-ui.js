@@ -1,6 +1,6 @@
 import { classify } from './abc-rules.js?v=lane-one-grade-stable';
 import { accessDay, restoreMissingLocalDays } from './abc-storage.js?v=safari-cumulative';
-import { bindDisplayVenues } from './abc-display-venues.mjs?v=prefer-current-venues';
+import { bindDisplayVenues } from './abc-display-venues.mjs?v=remember-display-venues';
 import { createRecommendations } from './abc-recommendations.js?v=2';
 import { bindPastHistory } from './abc-history-recovery.mjs?v=1';
 import { getVenueSchedule, mountRaceCards } from './abc-racecards.js?v=resume-race-view';
@@ -136,6 +136,7 @@ main.innerHTML = `<header><h1>${extractMode ? 'レース選択' : '本日のレ�
       <label>分類 <select id="abc-group"><option value="">ABCカテゴリー別</option><option value="A">A 本命</option><option value="B">B 中穴</option><option value="C">C 穴</option></select></label>
     </div>
     ${hasRecommendations ? '<p id="abc-recommendations-status" role="status"></p>' : ''}
+    <p id="abc-display-venues-status" role="status" hidden></p>
     <div id="abc-races"></div>
   </section>
   ${extractMode ? '' : `<section id="abc-finish-summary" class="panel" hidden>
@@ -289,14 +290,17 @@ function render() {
   }
   const group = $('abc-group').value;
   const displayVenues = venueDisplay.current();
+  const displayStatus = $('abc-display-venues-status');
+  displayStatus.textContent = venueDisplay.status();
+  displayStatus.hidden = !displayStatus.textContent;
   const shown = races.filter(row => (!group || row.selection.group === group) &&
-    (!displayVenues.size || displayVenues.has(row.venue)));
+    (!displayVenues?.size || displayVenues.has(row.venue)));
   const countLabel = rows => {
     const cancelledCount = rows.filter(cancelled).length;
     return (rows.length - cancelledCount) + 'R' + (cancelledCount ? '（中止 ' + cancelledCount + 'R）' : '');
   };
-  $('abc-count').textContent = shown.length === races.length ?
-    countLabel(races) : countLabel(shown) + ' / ' + countLabel(races);
+  $('abc-count').textContent = !displayVenues ? '' :
+    shown.length === races.length ? countLabel(races) : countLabel(shown) + ' / ' + countLabel(races);
 
   function raceRow(row) {
     const key = raceKey(row.venue, row.race);
@@ -321,7 +325,7 @@ function render() {
   if (recommendations) columns.unshift('おすすめ');
   const list = $('abc-races');
   list.replaceChildren();
-  for (const [category, label] of Object.entries(groups)) {
+  for (const [category, label] of displayVenues ? Object.entries(groups) : []) {
     if (group && group !== category) continue;
     const rows = shown.filter(row => row.selection.group === category);
     const section = document.createElement('section');
@@ -343,7 +347,7 @@ function render() {
     }
     list.append(section);
   }
-  if (!races.length && !extractMode) list.append('レース選択でABCを抽出してください。');
+  if (displayVenues && !races.length && !extractMode) list.append('レース選択でABCを抽出してください。');
 
   function dailyTotals() {
     return table(['区分', '抽出', '照合済', '的中', '的中率', '的中時回収率', '的中払戻', '返還'],
